@@ -138,14 +138,31 @@ A change is done when ALL pass:
 
 > Living section — update at the end of every session.
 
-- **Phase:** P2 done — next P3 cross-file correlation by IP.
-- **Next concrete task:** P3 correlation — join web + auth findings by source IP into a per-IP attack story (recon → attempt → success), chronological. D1 link: web brute force + ssh failed→accepted (10.0.0.50). D2 link: web traversal/probing + ssh user enumeration (203.0.113.5). The parser already tags the ssh side (`ssh_auth_failure` / `ssh_auth_success`) as correlation inputs; P2 deliberately added no ssh detection rules.
-- **Golden Dataset coverage:** Parsing complete — every D1–D5 / F1–F4 line tokenizes into a correct `Event` (tests A1–A7, B1–B7, F3 malformed skipped + counted). *Detection* D1–D5 ☑ · F1/F2/F4 ☑ (P2) — positive per D (D3 = two payloads, D5 = high), negative (no-finding) per F. Interim CLI = 7 findings; silent on 192.168.1.14 / deploy / 10.0.0.99. E2E gate still skipped until P4.
+- **Phase:** P3 done — next P4 report / actionable output.
+- **Next concrete task:** P4 report — render the P3 `Correlation` structure into a grouped, severity-sorted, actionable report (what / where / when / why / severity per finding, per-IP attack story). Add the **visible "why NOT flagged" section** (F2 deploy = publickey + `systemctl restart nginx`; F1 O'Brien apostrophe) — documented dismissal, not silent omission. The correlation spine already exists: `correlator.correlate(findings, events)` returns 5 severity-sorted `Correlation`s with phase-labeled timelines, `cross_source` / `confirmed_breach` flags, and `sources`. P4 is pure presentation — no new detection.
+- **Golden Dataset coverage:** Parsing ☑ (A1–A7, B1–B7, F3 skipped+counted). Detection D1–D5 ☑ · F1/F2/F4 ☑ (P2). **Correlation (P3):** D1 cross-file confirmed breach ☑ (web brute force + ssh failed→accepted, 10.0.0.50) · D2 cross-file recon, NOT breach ☑ (web traversal + ssh enumeration, 203.0.113.5) · single-source actors intact ☑ (10.0.0.88, 172.16.0.20, johndoe) · attack story phase-labeled + chronological ☑ · `confirmed_breach` separates D1 from D2 ☑ · 192.168.1.100 publickey login does NOT flag a breach (not anchored) ☑ · tz-comparability regression-locked ☑. Interim CLI = 7 findings + 5 correlations; silent on every benign actor. E2E gate still skipped until P4.
 - **Blockers:** none.
 
 ## Session Log
 
 > Append one entry per session, newest on top.
+
+### 2026-05-31 — P3 correlation
+- **Phase / task:** P3 — cross-file correlation by actor + per-IP attack story (correlation only; the rendered report is P4).
+- **What changed:** New `correlator.py`: frozen `Step` (phase | event | rules) + frozen `Correlation` (actor, severity, cross_source, confirmed_breach, sources, findings, timeline, start, end); `phase_of(event, rules)` (deterministic kind+fields classifier: ssh_success→success, ssh_fail invalid→recon / valid→attempt, sudo→lateral, ssh_close→None, http via brute-force status-split / `RULE_PHASE`); `correlate(findings, events)` anchored on findings — groups by actor, indexes ssh context by actor, builds an evidence→rules index, merges evidence ∪ ssh-context deduped by `(source_file, line_no)`, time-sorts `(timestamp, source_file, line_no)`, derives flags, returns sorted `(-severity, start, actor)`. Wired `analyze.py`: `correlate(...)` + interim per-correlation dump (`_phase_chain` collapses runs, skips unlabeled context); dropped `TODO(P3)`, kept `TODO(P4)`. New `tests/test_correlator.py` (18 cases).
+- **Golden coverage delta:** Correlation — D1 cross-file **confirmed breach** ☑ (10.0.0.50: web brute force ∪ ssh Failed×4→Accepted; `confirmed_breach=True`, `[preauth]` close stays `phase=None`). D2 cross-file **recon, NOT breach** ☑ (203.0.113.5: web traversal/probing ∪ ssh invalid-user enumeration; `confirmed_breach=False`). Single-source intact ☑ (10.0.0.88 two SQLi, 172.16.0.20 recon, johndoe lateral). Negatives ☑: benign actors (deploy / **192.168.1.100** / 10.0.0.99 / browser) produce no correlation; `confirmed_breach` set == {10.0.0.50} only. Plus: ssh-context-pulled-in, timeline-chronological, mixed-timeline tz regression-lock, severity-is-max, `phase_of` unit, `correlate([], …)==[]`.
+- **Decisions / trade-offs:**
+  - **Anchor on findings, not events** — a `Correlation` exists iff the actor owns ≥1 Finding. This *is* the false-positive filter: 192.168.1.100's `Accepted publickey` (F2) is indexed as ssh context but never anchored, so it never flags a breach. No allow-list needed.
+  - **`confirmed_breach` = ssh_auth_success in an anchored timeline** — so D1 (web finding + ssh success) is a breach, F2 (ssh success, no finding) is not, D2 (ssh failures only) is not. The flag is the Golden D1-vs-D2 distinction.
+  - **ssh context scoped to `SSH_CONTEXT_KINDS`** (not all of an actor's events) — pulls the auth-side narrative without dragging benign web 200s into the story. `sudo_command` is excluded, so sudo events stay standalone (johndoe's is its own finding's evidence; deploy's appears nowhere).
+  - **`ssh_connection_closed` → `phase=None`** — kept in the timeline as context so the session teardown is visible, but unlabeled so D1's arc ends at *success*, not an inflated *lateral*.
+  - **`phase_of` knows rule names** — the one documented coupling (web recon/attempt split). brute_force_login splits on status (it spans attempt→success in one rule). Multi-rule events resolve to the highest-`PHASE_ORDER` phase (defensive — never happens; rules are orthogonal). Config-driven `phase:` hint deferred to README future-work.
+  - tz-comparability **verified, not patched**: both parser helpers already emit tz-aware UTC, so a mixed timeline sorts cleanly; added a regression-lock test rather than touching the parser.
+- **Tests:** `.venv/bin/python -m pytest -q` → **58 passed, 9 skipped** (9 = P4 E2E gate, still skipped). 18 new P3 + 40 P0/P1/P2.
+- **Interim run:** `analyze.py` on the sample logs → 7 findings (unchanged) + **5 correlations**: 10.0.0.50 cross/breach high (attempt×8→success×2) · 203.0.113.5 cross high (recon×6→attempt) · 10.0.0.88 high (attempt×2) · johndoe high (lateral) · 172.16.0.20 medium (recon×6); silent on every benign actor.
+- **Transcript exported to `docs/ai-history/`:** ☐ (user-controlled `/export`).
+- **Plan archived to `docs/ai-history/`:** ☐ (end-of-session step).
+- **Commit:** `feat(correlate):`, `test(correlate):`, `feat(cli):`, `docs(p3):`.
 
 ### 2026-05-30 — P2 detection
 - **Phase / task:** P2 — config-driven detection engine + D1–D5 rules (detection only; correlation is P3, report is P4).

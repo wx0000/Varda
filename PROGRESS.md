@@ -47,10 +47,10 @@
 - [x] Positive test per D-item, negative test per F-item
 
 ### P3 — Cross-file correlation
-- [ ] Correlate findings by source IP across web + auth
-- [ ] **D1** linked (web brute force + ssh failed→accepted)
-- [ ] **D2** linked (web traversal + ssh user enumeration)
-- [ ] "Attack story" per IP (recon → attempt → success → lateral), in chronological order
+- [x] Correlate findings by source IP across web + auth
+- [x] **D1** linked (web brute force + ssh failed→accepted)
+- [x] **D2** linked (web traversal + ssh user enumeration)
+- [x] "Attack story" per IP (recon → attempt → success → lateral), in chronological order
 
 ### P4 — Report / actionable output
 - [ ] Grouped by IP/incident, sorted by severity
