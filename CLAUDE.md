@@ -138,14 +138,30 @@ A change is done when ALL pass:
 
 > Living section — update at the end of every session.
 
-- **Phase:** P1 done — next P2 detection rules + YAML.
-- **Next concrete task:** P2 detection — thresholds/patterns/severities live in `rules.yaml` (not hardcoded); D1 brute force (N×401→200), D3 SQLi (`UNION SELECT` / `DROP TABLE`), D2 traversal + `/admin` probing, D4 recon burst (~1s), D5 sensitive-file (`cat /etc/shadow`); negatives F1 (O'Brien ≠ SQLi) and F4 (429 ≠ 401). Positive test per D-item, negative per F-item.
-- **Golden Dataset coverage:** Parsing complete — every D1–D5 / F1–F4 line tokenizes into a correct `Event` (tests A1–A7, B1–B7, F3 malformed skipped + counted). *Detection* D1–D5 ☐ · F1–F4 ☐ (P2).
+- **Phase:** P2 done — next P3 cross-file correlation by IP.
+- **Next concrete task:** P3 correlation — join web + auth findings by source IP into a per-IP attack story (recon → attempt → success), chronological. D1 link: web brute force + ssh failed→accepted (10.0.0.50). D2 link: web traversal/probing + ssh user enumeration (203.0.113.5). The parser already tags the ssh side (`ssh_auth_failure` / `ssh_auth_success`) as correlation inputs; P2 deliberately added no ssh detection rules.
+- **Golden Dataset coverage:** Parsing complete — every D1–D5 / F1–F4 line tokenizes into a correct `Event` (tests A1–A7, B1–B7, F3 malformed skipped + counted). *Detection* D1–D5 ☑ · F1/F2/F4 ☑ (P2) — positive per D (D3 = two payloads, D5 = high), negative (no-finding) per F. Interim CLI = 7 findings; silent on 192.168.1.14 / deploy / 10.0.0.99. E2E gate still skipped until P4.
 - **Blockers:** none.
 
 ## Session Log
 
 > Append one entry per session, newest on top.
+
+### 2026-05-30 — P2 detection
+- **Phase / task:** P2 — config-driven detection engine + D1–D5 rules (detection only; correlation is P3, report is P4).
+- **What changed:** New `detector.py`: frozen `Finding` (rule, severity, actor, description, timestamp, evidence events) + `load_rules` (validate, precompile regex, fail loud on unknown type), `_selected` (kind + `where` predicates: equality / `status_in`), and three evaluators — `apply_regex`, `apply_threshold` (sliding window, optional `distinct`), `apply_sequence` (N failures then a success). `detect` dispatches on `type`; `detect(events, [])` == []. Filled `rules.yaml` with six rules (D1 brute_force_login, D3 sqli_in_uri, D2 path_traversal + repeated_forbidden_access, D4 recon_path_scan, D5 sensitive_file_access). Wired `analyze.py` to collect events, load rules, run `detect`, print interim findings. New `tests/test_detector.py` (16 tests).
+- **Golden coverage delta:** Detection D1–D5 ☑ (one positive per D; D3 asserts two payloads, D5 asserts severity=high). F1/F2/F4 ☑ (each asserts *no finding at all* for that actor). Engine: empty-ruleset, orthogonality (probing vs recon never both fire), config-drive (min_failures→99 kills D1 with no code change), regex/sequence/threshold unit tests.
+- **Decisions / trade-offs:**
+  - **D5 severity = high** (reviewer override of the plan's `medium`): escalate a password-hash-file read; the report's "why" carries the legit-admin-vs-insider nuance.
+  - **SQLi pattern kept narrow** (`union select` / `drop table` — the two real payload families); honors "no speculative detections". Widening it is a one-line config change that must re-run the F1 test.
+  - **`repeated_forbidden_access` as its own rule** = the configurable form of D2's preceding `/admin` probing; orthogonal to recon (403-only vs distinct 403/404) so the two never both fire on one IP, and it feeds the P3 attack story.
+  - **No ssh detection rules in P2** — failed→accepted / `invalid user` are P3 correlation inputs, already tagged by the parser.
+  - Engine is pure/deterministic: windows from event timestamps, no clock/network/random.
+- **Tests:** `.venv/bin/python -m pytest -q` → **40 passed, 9 skipped** (9 = the P4 E2E gate, still skipped). 16 new P2 + 24 P0/P1.
+- **Interim run:** `analyze.py` on the sample logs → 7 findings; fires 10.0.0.50 / 10.0.0.88 (×2) / 203.0.113.5 (×2) / 172.16.0.20 / johndoe; silent on 192.168.1.14 / deploy / 10.0.0.99.
+- **Transcript exported to `docs/ai-history/`:** ☐ (user-controlled `/export`).
+- **Plan archived to `docs/ai-history/`:** ☐ (end-of-session step).
+- **Commit:** `feat(detect):`, `feat(rules):`, `test(detect):`, `feat(cli):`, `docs(p2):`.
 
 ### 2026-05-30 — P1 parsers
 - **Phase / task:** P1 — Apache access + syslog auth line parsers (parsing only; detection is P2).

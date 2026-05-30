@@ -36,15 +36,15 @@
 - [x] Table-driven tests for both parsers (incl. the malformed line)
 
 ### P2 — Detection rules + YAML config
-- [ ] Thresholds/patterns/severities live in `rules.yaml`, not hardcoded
-- [ ] **D1** brute force on `/login` (web side: N×401 then 200)
-- [ ] **D3** SQL injection (`UNION SELECT`, `DROP TABLE`)
-- [ ] **D2** path traversal (`/etc/passwd`) + `/admin` probing (web side)
-- [ ] **D4** recon scan (path burst within ~1s)
-- [ ] **D5** sensitive-file access (`cat /etc/shadow`)
-- [ ] **F1** — O'Brien apostrophe NOT flagged as SQLi  *(negative test)*
-- [ ] **F4** — 429 distinguished from 401 brute force  *(negative test)*
-- [ ] Positive test per D-item, negative test per F-item
+- [x] Thresholds/patterns/severities live in `rules.yaml`, not hardcoded
+- [x] **D1** brute force on `/login` (web side: N×401 then 200)
+- [x] **D3** SQL injection (`UNION SELECT`, `DROP TABLE`)
+- [x] **D2** path traversal (`/etc/passwd`) + `/admin` probing (web side)
+- [x] **D4** recon scan (path burst within ~1s)
+- [x] **D5** sensitive-file access (`cat /etc/shadow`)
+- [x] **F1** — O'Brien apostrophe NOT flagged as SQLi  *(negative test)*
+- [x] **F4** — 429 distinguished from 401 brute force  *(negative test)*
+- [x] Positive test per D-item, negative test per F-item
 
 ### P3 — Cross-file correlation
 - [ ] Correlate findings by source IP across web + auth
