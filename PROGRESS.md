@@ -30,10 +30,10 @@
 - [x] Commit: `chore: scaffold project skeleton`
 
 ### P1 — Parsers
-- [ ] Apache access-log line parser (webserver.log)
-- [ ] Syslog auth-log line parser (auth.log)
-- [ ] **F3** — malformed line handled: skip + count, never crash
-- [ ] Table-driven tests for both parsers (incl. the malformed line)
+- [x] Apache access-log line parser (webserver.log)
+- [x] Syslog auth-log line parser (auth.log)
+- [x] **F3** — malformed line handled: skip + count, never crash
+- [x] Table-driven tests for both parsers (incl. the malformed line)
 
 ### P2 — Detection rules + YAML config
 - [ ] Thresholds/patterns/severities live in `rules.yaml`, not hardcoded

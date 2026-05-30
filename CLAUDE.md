@@ -129,14 +129,28 @@ A change is done when ALL pass:
 
 > Living section — update at the end of every session.
 
-- **Phase:** P0 done — next P1 parsers.
-- **Next concrete task:** Apache access-log parser + syslog auth-log parser, with the F3 malformed-line case handled (skip + count, never crash). Table-driven pytest for both formats.
-- **Golden Dataset coverage:** D1–D5 ☐ · F1–F4 ☐ (parsers not yet implemented).
+- **Phase:** P1 done — next P2 detection rules + YAML.
+- **Next concrete task:** P2 detection — thresholds/patterns/severities live in `rules.yaml` (not hardcoded); D1 brute force (N×401→200), D3 SQLi (`UNION SELECT` / `DROP TABLE`), D2 traversal + `/admin` probing, D4 recon burst (~1s), D5 sensitive-file (`cat /etc/shadow`); negatives F1 (O'Brien ≠ SQLi) and F4 (429 ≠ 401). Positive test per D-item, negative per F-item.
+- **Golden Dataset coverage:** Parsing complete — every D1–D5 / F1–F4 line tokenizes into a correct `Event` (tests A1–A7, B1–B7, F3 malformed skipped + counted). *Detection* D1–D5 ☐ · F1–F4 ☐ (P2).
 - **Blockers:** none.
 
 ## Session Log
 
 > Append one entry per session, newest on top.
+
+### 2026-05-30 — P1 parsers
+- **Phase / task:** P1 — Apache access + syslog auth line parsers (parsing only; detection is P2).
+- **What changed:** New `parser.py`: frozen `Event` (source_file, line_no, raw_line, timestamp, kind, actor, fields) + mutable `ParseStats`; `parse_apache_line`, `parse_syslog_line`, `parse_line` (filename-agnostic dispatcher), lazy `iter_events`. `analyze.py` `main()` now drives `iter_events` per file and prints a per-file parse summary (still detects nothing). New `tests/test_parser.py`: table-driven A1–A7 (Apache) + B1–B7 (syslog), dispatch-disjointness, F3/blank/garbage negatives, integration over the real logs.
+- **Golden coverage delta:** Parsing complete for all D1–D5 / F1–F4 lines (fields asserted by named cases); F3 malformed line skipped + counted, never raised. D/F *detection* still ☐ (P2).
+- **Decisions / trade-offs:**
+  - **Locale-independent month parsing (deviation from plan, reviewer-approved):** replaced `strptime("%b")` with an explicit English month-map in *both* parsers. Verified parsing succeeds under `LC_TIME=pl_PL.UTF-8`, where `%b` raises `ValueError` (`Jul`→`lip`); output byte-identical. This machine's OS locale is pl_PL, so the dependency was a live risk.
+  - One normalized `Event` for both formats so P3 never reconciles two schemas; `actor` = source IP, or username when there is none (the D5 / sudo branch).
+  - Timestamp helpers return `None` (→ counted skip) on a malformed timestamp instead of raising — extends the never-crash guarantee beyond the single F3 line.
+  - Stated assumption: syslog has no year/timezone → assume **year 2025 + UTC** (module constant + docstring), matching the Apache `+0000`.
+- **Tests:** `pytest -q` → **24 passed** in 0.02s (22 P1 + 2 P0 smoke).
+- **Transcript exported to `docs/ai-history/`:** ☐ (user-controlled `/export`).
+- **Plan archived to `docs/ai-history/p1-parsers.md`:** ☑.
+- **Commit:** `feat(parser): …`, `test(parser): …`, `feat(cli): …`, `docs(p1): …`.
 
 ### 2026-05-30 — P0 scaffold
 - **Phase / task:** P0 — setup & skeleton.
@@ -168,7 +182,8 @@ Run in order before closing every session — do not skip:
 3. **Update `PROGRESS.md`** — tick the checkboxes for what was completed.
 4. **Data hygiene** — confirm no real company data, names, URLs, or ticket prefixes anywhere. (Easy to forget; verify before any push.)
 5. **Export transcript** — `/export` this session into `docs/ai-history/`. (This is part of the submission; easy to forget mid-flow.)
-6. **Commit** — one conventional commit per logical change, human-readable message stating *what* and *why* (e.g. `feat(detect): add brute-force rule with configurable threshold`, `test(detect): assert O'Brien query is not flagged as SQLi`). Commit locally; the human decides when to push.
+6. **Archive plan** — Copy the finalized plan from `.claude/plans/` into `docs/ai-history/` per phase (`.claude/` is gitignored).
+7. **Commit** — one conventional commit per logical change, human-readable message stating *what* and *why* (e.g. `feat(detect): add brute-force rule with configurable threshold`, `test(detect): assert O'Brien query is not flagged as SQLi`). Commit locally; the human decides when to push.
 
 If a step does not apply this session, say which one and why — do not silently skip it.
 
