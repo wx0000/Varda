@@ -115,6 +115,15 @@ A change is done when ALL pass:
 - **Plan → file → build bridge.** The planning terminal (plan mode) writes the plan to `.claude/plans/`. The build terminal reads it. The two terminals do NOT share context — bridge them through the file.
 - **End of every session:** `/export` the transcript to `docs/ai-history/`. This is part of the submission.
 
+- **Preserve transcript fidelity — prefer `/clear` over `/compact`.** Each
+  scope (parser → detector → correlation → report) runs in its own session and
+  is auto-saved as a separate transcript. Between scopes, `/clear` for a clean
+  start — never `/compact`. Compacting rewrites and discards the reasoning
+  (the questioning, the rejected suggestions, the decisions) that is the graded
+  part of the submission. If context bloats mid-scope, close the scope and
+  `/clear` rather than compacting. `/export` each session to
+  `docs/ai-history/` as a readable conversation log.
+  
 ---
 
 ## Scope Guardrail

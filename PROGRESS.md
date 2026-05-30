@@ -77,6 +77,16 @@
 - [ ] Repo made public
 - [ ] Final read-through of README
 - [ ] Email sent to recruiter with the repo link
+- [ ] **Clean-machine install check.** On a second machine (or a fresh clone
+      in a clean virtualenv), follow the README install section verbatim —
+      nothing from memory, nothing already on PATH. Definition of done:
+      - `git clone` + the documented install steps succeed with zero manual fixes.
+      - `python analyze.py sample-logs/webserver.log sample-logs/auth.log`
+        runs and prints the report.
+      - `pytest` → green.
+      If any step needs an undocumented fix, the README is wrong, not the
+      machine — fix the README, not your shell. (Independent reproduction is
+      the validation discipline: don't trust that it "works on my box.")
 
 ---
 
