@@ -9,7 +9,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from parser import ParseStats, iter_events
+from detector import detect, load_rules
+from parser import Event, ParseStats, iter_events
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -35,12 +36,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
 
-    # P1 — parse each log file into normalized events. Detection is P2.
+    # P1 — parse each log file into normalized events.
     summaries: list[tuple[str, ParseStats]] = []
+    all_events: list[Event] = []
     for path in args.logs:
         stats = ParseStats()
-        for _event in iter_events(path, stats):
-            pass  # P1 scope: drive the generator to populate stats; no detection yet
+        all_events.extend(iter_events(path, stats))
         summaries.append((path.name, stats))
 
     name_w = max((len(name) for name, _ in summaries), default=0)
@@ -48,9 +49,25 @@ def main(argv: list[str] | None = None) -> int:
         label = f"{name}:".ljust(name_w + 1)
         unit = "line" if stats.skipped == 1 else "lines"
         print(f"{label} {stats.parsed} events parsed, {stats.skipped} {unit} skipped")
-    print("(no detection yet — P2)")
 
-    # TODO(P2 — detection):   apply rules loaded from --config
+    # P2 — detection. Rules (thresholds/patterns/severities) come from --config.
+    # This is a terse interim dump (rule · severity · actor · evidence line);
+    # the grouped, severity-sorted, actionable report is P4.
+    rules = load_rules(args.config)
+    findings = detect(all_events, rules)
+    print()
+    if not findings:
+        print("no findings")
+    else:
+        n = len(findings)
+        print(f"{n} finding{'' if n == 1 else 's'} (interim — full report is P4):")
+        for f in findings:
+            ev = f.events[0]
+            print(
+                f"  [{f.severity:<6}] {f.rule:<25} {f.actor:<15} "
+                f"{ev.source_file}:{ev.line_no}"
+            )
+
     # TODO(P3 — correlation): join findings across files by source IP
     # TODO(P4 — report):      emit grouped, severity-sorted, actionable output
     return 0
