@@ -15,3 +15,5 @@ How this project was built with AI — planning sessions, build sessions, and th
 - `p1-parsers.md` — reviewed plan (bridged T2 → T1)
 - `2026-05-30-p1-planning.txt` — parser design + adversarial stress-test against the real logs (T2)
 - `2026-05-30-p1-build.txt` — implementation, locale hardening, table-driven tests (T1)
+### P2 — detection
+- `p2-detection.md` — reviewed plan (bridged T2 → T1)
