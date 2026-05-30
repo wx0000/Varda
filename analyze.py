@@ -9,6 +9,8 @@ import argparse
 import sys
 from pathlib import Path
 
+from parser import ParseStats, iter_events
+
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -32,13 +34,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    print(
-        f"[scaffold-only] Varda P0 stub. "
-        f"logs={[str(p) for p in args.logs]} config={args.config}. "
-        f"No analysis performed yet.",
-        file=sys.stderr,
-    )
-    # TODO(P1 — parsers):     parse each log file (Apache access + syslog)
+
+    # P1 — parse each log file into normalized events. Detection is P2.
+    summaries: list[tuple[str, ParseStats]] = []
+    for path in args.logs:
+        stats = ParseStats()
+        for _event in iter_events(path, stats):
+            pass  # P1 scope: drive the generator to populate stats; no detection yet
+        summaries.append((path.name, stats))
+
+    name_w = max((len(name) for name, _ in summaries), default=0)
+    for name, stats in summaries:
+        label = f"{name}:".ljust(name_w + 1)
+        unit = "line" if stats.skipped == 1 else "lines"
+        print(f"{label} {stats.parsed} events parsed, {stats.skipped} {unit} skipped")
+    print("(no detection yet — P2)")
+
     # TODO(P2 — detection):   apply rules loaded from --config
     # TODO(P3 — correlation): join findings across files by source IP
     # TODO(P4 — report):      emit grouped, severity-sorted, actionable output
