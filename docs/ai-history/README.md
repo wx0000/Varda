@@ -17,3 +17,5 @@ How this project was built with AI — planning sessions, build sessions, and th
 - `2026-05-30-p1-build.txt` — implementation, locale hardening, table-driven tests (T1)
 ### P2 — detection
 - `p2-detection.md` — reviewed plan (bridged T2 → T1)
+- `2026-05-30-p2-planning.txt` — adversarial rule stress-test + reviewed plan (T2)
+- `2026-05-30-p2-build.txt` — config-driven rule engine, D1–D5 rules, F-trap negatives (T1)
