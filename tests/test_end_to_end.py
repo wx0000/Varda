@@ -2,30 +2,28 @@
 
 Runs the full CLI pipeline over the real sample logs and asserts the COMPLETE
 expected outcome in one place: every true-positive incident is reported, every
-benign case is explicitly NOT alarmed, and the malformed line is counted rather
-than fatal.
+benign case is explicitly NOT alarmed (it appears under the reviewed section and
+never as a finding), and the malformed line is counted rather than fatal.
 
-This is a black-box test: it asserts on the report the tool emits, not on internal
-function shapes, so it stays valid as the internals evolve through P1-P4.
+Black-box: it asserts on the report the tool emits, split into an incidents
+region and a reviewed region by ``reporter.REVIEWED_HEADER`` — an IMPORTED
+constant, so the split point can never silently desync from the rendered header.
 
-NOTE: skipped until P4 (when the reporter emits the textual report). Remove the
-skip marker once `analyze.main` prints findings — at that point this becomes the
-final gate to run before submit. Keeping it skipped now respects the
-"never commit failing tests" rule while still committing the target contract.
+Actors are matched by EXACT token equality against the ``[TAG] <actor> — …``
+header grammar, never by substring. A bare ``ip in report`` would false-pass on
+substrings (e.g. ``192.168.1.10`` ⊂ ``192.168.1.100``, which the deploy dismissal
+prints); exact set membership on the header token removes that hazard.
 """
 from __future__ import annotations
 
 import pytest
 
 import analyze
-
-pytestmark = pytest.mark.skip(
-    reason="E2E gate — enable at P4 when the reporter emits the report"
-)
+from reporter import REVIEWED_HEADER
 
 SAMPLE = ["sample-logs/webserver.log", "sample-logs/auth.log"]
 
-# Ground truth (Golden Dataset). Each true positive must surface in the report.
+# Ground truth (Golden Dataset). Each true positive must be a flagged incident.
 MUST_DETECT = [
     ("D1", "10.0.0.50"),    # brute force /login, correlated ssh failed -> accepted
     ("D2", "203.0.113.5"),  # path traversal + ssh user enumeration
@@ -34,34 +32,53 @@ MUST_DETECT = [
     ("D5", "johndoe"),      # sudo cat /etc/shadow
 ]
 
-# Each benign case must appear ONLY as a documented non-alarm, never as a finding.
+# Each benign case must appear ONLY under the reviewed section, never as a finding.
 MUST_NOT_ALARM = [
     ("F1", "192.168.1.14"),  # O'Brien apostrophe, not SQLi
     ("F2", "deploy"),        # legitimate key-auth admin op
     ("F4", "10.0.0.99"),     # 429 throttle, not 401 brute force
 ]
 
+_INCIDENT_TAGS = ("[HIGH]", "[MEDIUM]", "[LOW]")
 
-def _run(capsys) -> str:
+
+def _actor_of(header_line: str) -> str:
+    """Header grammar is ``[TAG] <actor> — <text>`` → the token after the tag."""
+    return header_line.split(maxsplit=2)[1]
+
+
+def _regions(capsys) -> tuple[str, set[str], set[str]]:
     rc = analyze.main(SAMPLE)
     assert rc == 0, "CLI must exit 0 on valid input"
-    return capsys.readouterr().out
+    report = capsys.readouterr().out
+
+    incidents_text, sep, reviewed_text = report.partition(REVIEWED_HEADER)
+    assert sep, "report must contain the reviewed-section sentinel"
+
+    incident_actors = {
+        _actor_of(l) for l in incidents_text.splitlines()
+        if l.startswith(_INCIDENT_TAGS)
+    }
+    reviewed_actors = {
+        _actor_of(l) for l in reviewed_text.splitlines()
+        if l.startswith("[REVIEWED]")
+    }
+    return report, incident_actors, reviewed_actors
 
 
 @pytest.mark.parametrize("case_id, source", MUST_DETECT)
 def test_true_positive_is_reported(case_id, source, capsys):
-    report = _run(capsys)
-    assert source in report, f"{case_id}: expected {source} to be flagged"
+    _, incident_actors, _ = _regions(capsys)
+    assert source in incident_actors, f"{case_id}: {source} must be a flagged incident"
 
 
 @pytest.mark.parametrize("case_id, source", MUST_NOT_ALARM)
 def test_benign_case_is_not_alarmed(case_id, source, capsys):
-    report = _run(capsys)
-    # Finalize at P4: tighten this to assert the source appears under the
-    # "not flagged / reviewed" section header and NOT under a HIGH/MEDIUM finding.
-    assert source in report, f"{case_id}: expected {source} in the reviewed/benign section"
+    _, incident_actors, reviewed_actors = _regions(capsys)
+    assert source in reviewed_actors, f"{case_id}: {source} must be under the reviewed section"
+    assert source not in incident_actors, f"{case_id}: {source} must NOT be flagged as an incident"
 
 
 def test_malformed_line_is_counted_not_fatal(capsys):
-    report = _run(capsys).lower()
-    assert "malformed" in report or "skipped" in report, "malformed line must be counted, not silent"
+    report, _, _ = _regions(capsys)
+    assert "skipped" in report.lower(), "malformed line must be counted, not silent"
