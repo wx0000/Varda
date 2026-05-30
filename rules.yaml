@@ -83,8 +83,46 @@ rules:
   - name: sensitive_file_access
     type: regex
     severity: high
-    description: "Sudo command touching a password-hash file (/etc/shadow) — privileged sensitive-file read."
+    description: "Sudo read of a password-hash file (/etc/shadow) by a named user — flag for review: could be a legitimate admin action or an insider; verify the user."
     selector:
       kind: sudo_command
     field: command
     pattern: "(?i)/etc/(shadow|gshadow)"
+
+# --- dismissals: the visible "why NOT flagged" section (P4) ------------------
+# These are NOT detections — they raise no alarm and produce no Finding. Each is
+# a config-driven, evidence-grounded note: the reporter resolves `selector` with
+# the SAME `select` primitive the rules use, renders the matched real log line(s)
+# as evidence, and prints the human `reason`. A dismissal renders ONLY if a real
+# line matches (skip silently otherwise), and is suppressed if its actor also
+# produced a finding — so an actor is never both flagged and dismissed.
+#
+# Schema (per dismissal): label / looks_like / selector / reason.
+dismissals:
+  # F1 — apostrophe in a surname, not SQL injection.
+  - label: 192.168.1.14
+    looks_like: SQL injection (apostrophe in query)
+    selector:
+      kind: http_request
+      where:
+        ip: 192.168.1.14
+    reason: "Apostrophe in the surname O'Brien, not injection. The SQLi rule matches injection structure (UNION SELECT / DROP TABLE), not a stray quote."
+
+  # F2 — legitimate key-authenticated admin op. The kind-less selector matches
+  # BOTH the publickey login (actor 192.168.1.100) and the sudo command (actor
+  # deploy), because both carry fields.user == "deploy".
+  - label: deploy
+    looks_like: privileged ssh + sudo
+    selector:
+      where:
+        user: deploy
+    reason: "Key-authenticated (publickey, not password) admin session running a known ops command (systemctl restart nginx) — legitimate, not an intrusion."
+
+  # F4 — rate limiting, not brute force.
+  - label: 10.0.0.99
+    looks_like: brute force (repeated POSTs)
+    selector:
+      kind: http_request
+      where:
+        ip: 10.0.0.99
+    reason: "Repeated POSTs ending in 429 (throttled), not 401. This is rate limiting, not failed authentication."
