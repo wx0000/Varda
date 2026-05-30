@@ -9,6 +9,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from correlator import Step, correlate
 from detector import detect, load_rules
 from parser import Event, ParseStats, iter_events
 
@@ -31,6 +32,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Path to detection rules YAML (default: rules.yaml).",
     )
     return parser.parse_args(argv)
+
+
+def _phase_chain(timeline: tuple[Step, ...]) -> str:
+    """Compact ordered phase chain for the interim dump: labeled steps only
+    (unlabeled context skipped), consecutive repeats collapsed (attempt×8 →
+    success×2). The full narrated story is P4."""
+    labeled = [s.phase for s in timeline if s.phase is not None]
+    if not labeled:
+        return "(context only)"
+    runs: list[list] = []
+    for phase in labeled:
+        if runs and runs[-1][0] == phase:
+            runs[-1][1] += 1
+        else:
+            runs.append([phase, 1])
+    return " → ".join(p if n == 1 else f"{p}×{n}" for p, n in runs)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -68,8 +85,32 @@ def main(argv: list[str] | None = None) -> int:
                 f"{ev.source_file}:{ev.line_no}"
             )
 
-    # TODO(P3 — correlation): join findings across files by source IP
-    # TODO(P4 — report):      emit grouped, severity-sorted, actionable output
+    # P3 — correlation. Join findings across files by actor (source IP, or
+    # username for sudo) into one attack story each, pulling in ssh context.
+    # Terse interim dump (one line per correlation); the grouped, narrated,
+    # "why NOT flagged" report is P4.
+    correlations = correlate(findings, all_events)
+    print()
+    if not correlations:
+        print("no correlations")
+    else:
+        n = len(correlations)
+        print(f"{n} correlation{'' if n == 1 else 's'} (interim — full report is P4):")
+        for c in correlations:
+            flags = "/".join(
+                name for name, on in (
+                    ("cross", c.cross_source), ("breach", c.confirmed_breach)
+                ) if on
+            ) or "-"
+            span = f"{c.start:%H:%M:%S}–{c.end:%H:%M:%S}"
+            nf = len(c.findings)
+            print(
+                f"  [{c.severity:<6}] {c.actor:<15} {flags:<12} "
+                f"{nf} finding{'' if nf == 1 else 's'}  {span}  {_phase_chain(c.timeline)}"
+            )
+
+    # TODO(P4 — report): emit grouped, severity-sorted, actionable output
+    #                    (incl. the visible "why NOT flagged" dismissals).
     return 0
 
 
