@@ -1,25 +1,90 @@
-# rules.yaml — detection rule config (P2 will populate)
+# rules.yaml — detection rule config (P2).
+#
+# The engine (detector.py) dispatches on `type`; thresholds / patterns /
+# severities live HERE, not in code. Every rule maps to a real line in
+# sample-logs/. Changing a threshold or adding a rule must not touch the engine.
 #
 # Schema (per rule):
-#   name:        short identifier, unique
-#   type:        regex | threshold | sequence    # rule engine to dispatch to
-#   pattern:     regex string                    (type: regex)
-#   threshold:   { count: N, window_seconds: T } (type: threshold)
-#   severity:    low | medium | high
+#   name:        short unique identifier
+#   type:        regex | threshold | sequence    # which evaluator to dispatch to
+#   severity:    low | medium | high             # traced to the rule, not vibes
 #   description: one line — what this catches and why
-#
-# Example shape (commented — NOT an active rule):
-#
-# - name: example_regex_rule
-#   type: regex
-#   pattern: "<filled in P2>"
-#   severity: medium
-#   description: "<one-line rationale>"
-#
-# - name: example_threshold_rule
-#   type: threshold
-#   threshold: { count: 0, window_seconds: 0 }
-#   severity: high
-#   description: "<one-line rationale>"
+#   selector:    { kind: <event kind>, where: { <field>: <eq> | status_in: [..] } }
+#   # regex:     field: <field name>, pattern: <regex>
+#   # threshold: threshold: { count: N, window_seconds: T }, [distinct: <field>]
+#   # sequence:  sequence: { failure_status, success_status, min_failures, window_seconds }
+rules:
+  # D1 — credentials guessed: repeated 401s then a 200 on /login from one IP.
+  - name: brute_force_login
+    type: sequence
+    severity: high
+    description: "Repeated failed logins (401) then a success (200) on /login from one IP — credentials guessed."
+    selector:
+      kind: http_request
+      where:
+        uri: /login
+    sequence:
+      failure_status: 401
+      success_status: 200
+      min_failures: 3
+      window_seconds: 60
 
-rules: []   # P2 will populate this list against the Golden Dataset (D1–D5)
+  # D3 — SQL injection keyword sequence in the request URI.
+  - name: sqli_in_uri
+    type: regex
+    severity: high
+    description: "SQL-injection keyword sequence in the request URI (UNION SELECT / DROP TABLE)."
+    selector:
+      kind: http_request
+    field: uri
+    pattern: "(?i)(union\\s+select|drop\\s+table)"
+
+  # D2 — directory traversal / system-file reference in the URI.
+  - name: path_traversal
+    type: regex
+    severity: high
+    description: "Directory-traversal sequence or /etc/passwd reference in the request URI."
+    selector:
+      kind: http_request
+    field: uri
+    pattern: "(?i)(\\.\\./|/etc/passwd)"
+
+  # D2 (companion) — the 403 probing run that precedes the traversal.
+  - name: repeated_forbidden_access
+    type: threshold
+    severity: medium
+    description: "Multiple 403 Forbidden responses from one IP in a short window — access probing."
+    selector:
+      kind: http_request
+      where:
+        status: 403
+    threshold:
+      count: 3
+      window_seconds: 10
+
+  # D4 — recon: a burst of distinct error-returning paths from one IP.
+  - name: recon_path_scan
+    type: threshold
+    severity: medium
+    description: "Burst of distinct paths returning 403/404 from one IP — automated path/recon scanning."
+    selector:
+      kind: http_request
+      where:
+        status_in: [403, 404]
+    distinct: uri
+    threshold:
+      count: 5
+      window_seconds: 5
+
+  # D5 — privileged read of a password-hash file via sudo.
+  # Severity = high (human override of the plan's `medium`): a read of the
+  # password-hash file is treated as a confirmed sensitive-data exposure to
+  # escalate, with the report's "why" carrying the legit-admin-vs-insider nuance.
+  - name: sensitive_file_access
+    type: regex
+    severity: high
+    description: "Sudo command touching a password-hash file (/etc/shadow) — privileged sensitive-file read."
+    selector:
+      kind: sudo_command
+    field: command
+    pattern: "(?i)/etc/(shadow|gshadow)"
