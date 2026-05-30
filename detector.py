@@ -71,12 +71,18 @@ def load_rules(path: Path) -> list[dict]:
 
 
 # --- selection -------------------------------------------------------------
-def _selected(events: list[Event], selector: dict) -> Iterator[Event]:
+def select(events: list[Event], selector: dict) -> Iterator[Event]:
     """Filter events by ``kind`` and the optional ``where`` predicates.
+
+    The shared selector primitive: detection rules use it to pick candidate
+    events, and the P4 reporter reuses it to ground "why NOT flagged" dismissals
+    (selection only — it yields events, never a ``Finding`` or an alarm).
 
     Supported predicates (kept small + table-driven so new rules need no engine
     edit): ``status_in: [...]`` (membership) and field equality on any field
-    (``status: N``, ``uri: /login``, ``method: POST``).
+    (``status: N``, ``uri: /login``, ``method: POST``). ``kind`` is optional — a
+    kind-less selector matches across kinds (e.g. ``where: {user: deploy}`` spans
+    an ssh login and a sudo command for the same user).
     """
     kind = selector.get("kind")
     where = selector.get("where", {}) or {}
@@ -112,7 +118,7 @@ def apply_regex(events: list[Event], rule: dict) -> list[Finding]:
     field = rule["field"]
     pattern = rule["_regex"]
     findings = []
-    for e in _selected(events, rule.get("selector", {})):
+    for e in select(events, rule.get("selector", {})):
         value = e.fields.get(field)
         if value is not None and pattern.search(str(value)):
             findings.append(Finding(
@@ -132,7 +138,7 @@ def apply_threshold(events: list[Event], rule: dict) -> list[Finding]:
     window = spec["window_seconds"]
     distinct = rule.get("distinct")
     findings = []
-    for actor, evs in _by_actor(_selected(events, rule.get("selector", {}))).items():
+    for actor, evs in _by_actor(select(events, rule.get("selector", {}))).items():
         for i, start in enumerate(evs):
             in_window = [
                 e for e in evs[i:]
@@ -162,7 +168,7 @@ def apply_sequence(events: list[Event], rule: dict) -> list[Finding]:
     min_failures = spec["min_failures"]
     window = spec["window_seconds"]
     findings = []
-    for actor, evs in _by_actor(_selected(events, rule.get("selector", {}))).items():
+    for actor, evs in _by_actor(select(events, rule.get("selector", {}))).items():
         for success in (e for e in evs if e.fields.get("status") == ok_status):
             fails = [
                 e for e in evs
