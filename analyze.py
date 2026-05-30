@@ -9,9 +9,10 @@ import argparse
 import sys
 from pathlib import Path
 
-from correlator import Step, correlate
+from correlator import correlate
 from detector import detect, load_rules
 from parser import Event, ParseStats, iter_events
+from reporter import load_dismissals, render_report, resolve_dismissals
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -34,22 +35,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _phase_chain(timeline: tuple[Step, ...]) -> str:
-    """Compact ordered phase chain for the interim dump: labeled steps only
-    (unlabeled context skipped), consecutive repeats collapsed (attempt×8 →
-    success×2). The full narrated story is P4."""
-    labeled = [s.phase for s in timeline if s.phase is not None]
-    if not labeled:
-        return "(context only)"
-    runs: list[list] = []
-    for phase in labeled:
-        if runs and runs[-1][0] == phase:
-            runs[-1][1] += 1
-        else:
-            runs.append([phase, 1])
-    return " → ".join(p if n == 1 else f"{p}×{n}" for p, n in runs)
-
-
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
 
@@ -61,56 +46,24 @@ def main(argv: list[str] | None = None) -> int:
         all_events.extend(iter_events(path, stats))
         summaries.append((path.name, stats))
 
-    name_w = max((len(name) for name, _ in summaries), default=0)
-    for name, stats in summaries:
-        label = f"{name}:".ljust(name_w + 1)
-        unit = "line" if stats.skipped == 1 else "lines"
-        print(f"{label} {stats.parsed} events parsed, {stats.skipped} {unit} skipped")
-
     # P2 — detection. Rules (thresholds/patterns/severities) come from --config.
-    # This is a terse interim dump (rule · severity · actor · evidence line);
-    # the grouped, severity-sorted, actionable report is P4.
     rules = load_rules(args.config)
     findings = detect(all_events, rules)
-    print()
-    if not findings:
-        print("no findings")
-    else:
-        n = len(findings)
-        print(f"{n} finding{'' if n == 1 else 's'} (interim — full report is P4):")
-        for f in findings:
-            ev = f.events[0]
-            print(
-                f"  [{f.severity:<6}] {f.rule:<25} {f.actor:<15} "
-                f"{ev.source_file}:{ev.line_no}"
-            )
 
     # P3 — correlation. Join findings across files by actor (source IP, or
     # username for sudo) into one attack story each, pulling in ssh context.
-    # Terse interim dump (one line per correlation); the grouped, narrated,
-    # "why NOT flagged" report is P4.
     correlations = correlate(findings, all_events)
-    print()
-    if not correlations:
-        print("no correlations")
-    else:
-        n = len(correlations)
-        print(f"{n} correlation{'' if n == 1 else 's'} (interim — full report is P4):")
-        for c in correlations:
-            flags = "/".join(
-                name for name, on in (
-                    ("cross", c.cross_source), ("breach", c.confirmed_breach)
-                ) if on
-            ) or "-"
-            span = f"{c.start:%H:%M:%S}–{c.end:%H:%M:%S}"
-            nf = len(c.findings)
-            print(
-                f"  [{c.severity:<6}] {c.actor:<15} {flags:<12} "
-                f"{nf} finding{'' if nf == 1 else 's'}  {span}  {_phase_chain(c.timeline)}"
-            )
 
-    # TODO(P4 — report): emit grouped, severity-sorted, actionable output
-    #                    (incl. the visible "why NOT flagged" dismissals).
+    # P4 — report. Resolve the config-driven "why NOT flagged" dismissals
+    # (evidence-grounded; suppressed for any actor that produced a finding), then
+    # render the grouped, severity-sorted, actionable report.
+    dismissals = resolve_dismissals(
+        all_events, load_dismissals(args.config), {f.actor for f in findings}
+    )
+    sources = [name for name, _ in summaries]
+    parsed = sum(stats.parsed for _, stats in summaries)
+    skipped = sum(stats.skipped for _, stats in summaries)
+    print(render_report(correlations, dismissals, sources, parsed, skipped))
     return 0
 
 
