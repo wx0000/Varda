@@ -1,0 +1,25 @@
+# rules.yaml — detection rule config (P2 will populate)
+#
+# Schema (per rule):
+#   name:        short identifier, unique
+#   type:        regex | threshold | sequence    # rule engine to dispatch to
+#   pattern:     regex string                    (type: regex)
+#   threshold:   { count: N, window_seconds: T } (type: threshold)
+#   severity:    low | medium | high
+#   description: one line — what this catches and why
+#
+# Example shape (commented — NOT an active rule):
+#
+# - name: example_regex_rule
+#   type: regex
+#   pattern: "<filled in P2>"
+#   severity: medium
+#   description: "<one-line rationale>"
+#
+# - name: example_threshold_rule
+#   type: threshold
+#   threshold: { count: 0, window_seconds: 0 }
+#   severity: high
+#   description: "<one-line rationale>"
+
+rules: []   # P2 will populate this list against the Golden Dataset (D1–D5)

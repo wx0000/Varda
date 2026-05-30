@@ -1,0 +1,179 @@
+# CLAUDE.md — Working Protocol
+
+> Read this file at the start of every session.
+> This file steers how you build. It is also part of what the reviewer sees — keep it honest and precise.
+
+---
+
+## What we are building
+
+A command-line tool (Python) that:
+1. Ingests one or more log files (`webserver.log` — Apache access; `auth.log` — syslog).
+2. Parses both line formats.
+3. Detects security incidents via **configurable rules** (thresholds and patterns live in a YAML config, never hardcoded).
+4. **Correlates** findings across files by source IP.
+5. Emits a **clear, actionable** report (what / where / when / why / severity), grouped and sorted.
+
+Run shape: `python analyze.py webserver.log auth.log [--config rules.yaml]`. No server, no MCP — a script with arguments.
+
+---
+
+## Golden Dataset — ground truth (the spine of this project)
+
+Every detection rule MUST be validated against this table. Tests assert against it. Do not invent threats that are not here; do not miss the ones that are.
+
+### Must DETECT (true positives)
+
+| ID | Source | Signal | Where | Severity | Note |
+|----|--------|--------|-------|----------|------|
+| D1 | `10.0.0.50` | Brute force on `/login`: 4× POST 401 then 1× POST 200 | webserver.log 10:00:03–07 | **High** | **Correlates** with auth.log: 4× `Failed password for admin` then `Accepted` → successful breach |
+| D2 | `203.0.113.5` | Path traversal `GET /admin/../../../etc/passwd` (400), preceded by `/admin` probing (403) | webserver.log 10:00:09–12 | **High** | **Correlates** with auth.log: ssh user enumeration (`invalid user test/root/ubuntu`) |
+| D3 | `10.0.0.88` | SQL injection: `UNION SELECT * FROM users--` and `1; DROP TABLE users--` in `/search?q=` | webserver.log 10:00:14, 10:00:16 | **High** | Two distinct payloads |
+| D4 | `172.16.0.20` | Path/recon scan: `/admin`, `/phpmyadmin`, `/wp-admin`, `/administrator`, `/.env`, `/config.php` within ~1s | webserver.log 10:00:18–19 | **Medium** | Burst, mostly 404/403 → automated scanning |
+| D5 | `johndoe` (sudo) | `cat /etc/shadow` (password-hash file) | auth.log 10:00:15 | **Medium/High** | Sensitive-file access by a named user — flag for review (could be legit admin or insider) |
+
+### Must NOT flag (false positives / benign — judgment traps)
+
+| ID | Source | Looks like | Reality | Rule must… |
+|----|--------|-----------|---------|------------|
+| F1 | `192.168.1.14` | SQLi (apostrophe in `/search?q=O'Brien`) | Apostrophe in a surname | NOT trigger SQLi |
+| F2 | `deploy` | Privileged ssh + sudo | `Accepted publickey` + `sudo systemctl restart nginx` — legitimate admin op via key auth | NOT flag as attack |
+| F3 | — | Corrupt log line `[MALFORMED ENTRY - system restart` | Garbage line | Parse without crashing; skip + count, do not abort |
+| F4 | `10.0.0.99` | Brute force (repeated POSTs) | Rate limit: status **429** after **200s** (not 401s) → throttling, not failed auth | Distinguish 429 from 401 brute force |
+
+**Rule of thumb:** F1–F4 are first-class negative test cases. Detecting them correctly (i.e. *not* alarming, with a documented reason) is the strongest signal of maturity in this assessment.
+
+---
+
+## Self-Validation Protocol (mandatory, before presenting any change)
+
+Before you show me a diff for a parser or a detection rule, you MUST do all of the following in the same turn:
+
+1. **State coverage explicitly:** which exact log line(s) this fires on, and which it must NOT fire on (reference Golden Dataset IDs).
+2. **Self-check against the Golden Dataset table** — confirm no D-item is missed and no F-item is triggered.
+3. **Write and run the test that proves it** — including the relevant negative case (F1–F4) where applicable.
+4. **Flag uncertainty instead of asserting.** If you are not sure a rule is correct, say so and propose how to verify — do not present a guess as fact.
+
+If you skip a step, say which one and why. The human reviews and decides; your job is to make that review cheap by doing the routine validation yourself.
+
+## Anti-Sycophancy clause
+
+- Do not agree reflexively. When I challenge your output, either **defend it with evidence** (a log line, a test, a reason) or **concede with explicit reasoning** — never reverse position without a stated reason.
+- Do not pad with praise. No "great question" / "you're absolutely right" filler.
+- If my instruction would break a Golden Dataset expectation or weaken the design, push back before complying.
+
+---
+
+## Detection Rules — principles
+
+- **Configurable, not hardcoded.** Thresholds (e.g. N failures in T seconds), patterns, and severities live in `rules.yaml`. A new rule or a changed threshold must not require touching the core engine.
+- **No rule without a real log line.** Every rule must map to at least one concrete line in the provided logs. Do not add speculative detections.
+- **Severity is justified, not vibes.** Each finding's severity traces to its rule, not to a guess.
+- **Correlation is required**, not optional — D1 and D2 appear in both files and must be linked by IP. Treat the correlation engine as a centerpiece, not an afterthought.
+
+## False positives are a feature
+
+The report (or a dedicated section / log level) should make visible *why* borderline cases were NOT flagged (O'Brien, deploy). Silent omission looks like a miss; documented dismissal looks like judgment.
+
+---
+
+## Testing Strategy
+
+- **Framework:** pytest. Table-driven cases for parsers and detectors.
+- **Fixtures from the provided logs.** Tests run against the real `webserver.log` / `auth.log` content (or trimmed slices of it), not invented data.
+- **Negative tests are required:** explicit assertions that F1–F4 do NOT produce alarms.
+- **Deterministic:** no network, no randomness, no wall-clock dependence in tests.
+- **Coverage target:** every D-item has a passing positive test; every F-item has a passing negative test; malformed input has a "does not crash" test.
+
+---
+
+## Definition of Done (per task)
+
+A change is done when ALL pass:
+
+- [ ] Code written, no detection unbacked by a real log line
+- [ ] Self-Validation Protocol followed (coverage stated, golden-checked, test written + run, uncertainty flagged)
+- [ ] `pytest` → green (positive D-tests + negative F-tests as relevant)
+- [ ] Config still drives behavior (nothing newly hardcoded that belongs in `rules.yaml`)
+- [ ] Output stays actionable (what / where / when / why / severity preserved)
+- [ ] Conventional commit message prepared
+
+---
+
+## Git / Commit Strategy
+
+- One commit = one closed, working step. Never commit failing tests.
+- Conventional messages (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`).
+- Commit history should tell the story of the process (parser → detection → correlation → tests → docs). Story-telling history is part of what is graded.
+- Commit locally; the human decides when to push.
+
+---
+
+## Session Protocol
+
+- **One scope per session.** Finished the parser and starting the detector? Run `/clear` (or a new session) so context does not bloat. Each session is auto-saved as a separate transcript in `~/.claude/projects/<repo>/` — clearing does not delete it.
+- **Plan → file → build bridge.** The planning terminal (plan mode) writes the plan to `.claude/plans/`. The build terminal reads it. The two terminals do NOT share context — bridge them through the file.
+- **End of every session:** `/export` the transcript to `docs/ai-history/`. This is part of the submission.
+
+---
+
+## Scope Guardrail
+
+- **Mandatory baseline (build all of it):** parse both formats, all D-detections, F-traps handled, cross-file correlation by IP, rules in YAML, pytest (positive + negative), actionable report, README with decisions + trade-offs + ARCHITECTURE section + "future work / scaling" section.
+- **Extras (only if time remains after baseline):** JSON output for pipelines, generator-based file reading for high volume, plugin-style rules. If not coded, these go into README "future work" as prose — not as half-finished code.
+- The reviewer asked for an *evolving, high-volume, continuous* context: address it primarily in the README scaling section (streaming ingestion, time windows for time-based rules, dedup, alerting integration) plus generator-based reading in code. Do not build a streaming pipeline — that is overkill for the time budget.
+
+---
+
+## Current Status
+
+> Living section — update at the end of every session.
+
+- **Phase:** P0 done — next P1 parsers.
+- **Next concrete task:** Apache access-log parser + syslog auth-log parser, with the F3 malformed-line case handled (skip + count, never crash). Table-driven pytest for both formats.
+- **Golden Dataset coverage:** D1–D5 ☐ · F1–F4 ☐ (parsers not yet implemented).
+- **Blockers:** none.
+
+## Session Log
+
+> Append one entry per session, newest on top.
+
+### 2026-05-30 — P0 scaffold
+- **Phase / task:** P0 — setup & skeleton.
+- **What changed:** Created `.gitignore`, `README.md` (5-section skeleton, placeholders only), `analyze.py` (argparse + 4 phase-tagged TODO stubs, no logic), `conftest.py` (empty, marks pytest rootdir so `import analyze` works from `tests/`), `requirements.txt` (`pytest==8.3.3`, `PyYAML==6.0.2`), `rules.yaml` (commented schema + `rules: []`), `tests/test_smoke.py` (entrypoint callable + `main()` returns 0 on sample logs).
+- **Golden coverage delta:** None — no parser or detector yet. D1–D5 ☐ · F1–F4 ☐.
+- **Decisions / trade-offs:**
+  - Flat layout (run shape is `python analyze.py …` — a script, not an installable package; `src/` would be ceremony with no consumer).
+  - Stubs live directly in `analyze.py` rather than a `varda/` package — package split is deferred to P1/P2 when modules actually grow.
+  - Root-level empty `conftest.py` rather than `pytest.ini` / `pyproject.toml` — lightest way to make `import analyze` resolve from `tests/`.
+- **Tests:** `pytest -q` → **2 passed** in 0.01s.
+- **Transcript exported to `docs/ai-history/`:** ☐ (user-controlled `/export`).
+- **Commit:** `chore: scaffold project skeleton`.
+
+### (template)
+- **Phase / task:**
+- **What changed:** (files, what was built)
+- **Golden coverage delta:** (which D/F items now have passing tests)
+- **Decisions / trade-offs:**
+- **Tests:** pytest result
+- **Transcript exported to `docs/ai-history/`:** ☐
+- **Commit:** message
+
+## End-of-Session Cycle
+
+Run in order before closing every session — do not skip:
+
+1. **Tests green** — `pytest` passes (positive D-tests + negative F-tests for whatever this session touched).
+2. **Update `CLAUDE.md`** — Current Status (phase, next task, Golden coverage checkboxes) + a new Session Log entry.
+3. **Update `PROGRESS.md`** — tick the checkboxes for what was completed.
+4. **Data hygiene** — confirm no real company data, names, URLs, or ticket prefixes anywhere. (Easy to forget; verify before any push.)
+5. **Export transcript** — `/export` this session into `docs/ai-history/`. (This is part of the submission; easy to forget mid-flow.)
+6. **Commit** — one conventional commit per logical change, human-readable message stating *what* and *why* (e.g. `feat(detect): add brute-force rule with configurable threshold`, `test(detect): assert O'Brien query is not flagged as SQLi`). Commit locally; the human decides when to push.
+
+If a step does not apply this session, say which one and why — do not silently skip it.
+
+---
+
+## AI Collaboration note (this is graded)
+
+The conversation transcript shows *how* the work was done. Value lives in the moments where the human questions output, finds a hole, rejects a suggestion, and decides. Do not optimize the transcript to look clean — optimize the actual reasoning. The human is the judge; the models are advisors.
