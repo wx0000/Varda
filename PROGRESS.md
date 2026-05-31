@@ -75,10 +75,10 @@
 **Submission closeout:**
 - [x] Full `pytest` green (all D-positives + all F-negatives + malformed) — **78 passed, 0 skipped**
 - [x] Data hygiene pass (no real employer data anywhere; `NOTES.md` gitignored, the verification note kept outside the repo)
-- [ ] `/export` all Claude Code sessions → `docs/ai-history/` + a tiny index (planning / build)
+- [x] `/export` all Claude Code sessions → `docs/ai-history/` + a tiny index (planning / build)
 - [x] Repo public since the first push at P0 (not a P7 step — just confirm it is still public before sending the link)
-- [ ] Final read-through of README
-- [ ] **Clean-machine install check.** On a second machine (or a fresh clone
+- [x] Final read-through of README
+- [x] **Clean-machine install check.** On a second machine (or a fresh clone
       in a clean virtualenv), follow the README install section verbatim —
       nothing from memory, nothing already on PATH. Definition of done:
       - `git clone` + the documented install steps succeed with zero manual fixes.
