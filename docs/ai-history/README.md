@@ -26,3 +26,10 @@ How this project was built with AI — planning sessions, build sessions, and th
 ### P4 — report
 - `p4-report.md` — reviewed plan
 - `2026-05-31-p4-build.txt` — reporter, config-driven grounded dismissals, E2E gate unlocked; planning + build ran in one terminal this phase (no separate p4-planning) (T1)
+### P5 — README / ARCHITECTURE / scaling
+- `2026-05-31-p5-build.txt` — README brought in line with the shipped code 1:1, `dismissals:` block documented, verbatim example output, correlation-by-actor; docs-only, no plan-mode bridge (T1)
+- `2026-05-31-p5-bookkeeping-build.txt` — end-of-session bookkeeping: ticked the P5 PROGRESS checkboxes and dropped the now-cut P6 cross-model step (T1)
+### P7 — hardening & closeout
+> P6 (cross-model concept check) was dropped — no value for a golden-dataset-bounded tool — so numbering goes P5 → P7.
+- `2026-05-31-p7-build.txt` — robustness: tolerant UTF-8 decode, graceful I/O errors + exit codes 0/1/2, additive `--format json` renderer (T1)
+- `2026-05-31-p7-docs-build.txt` — README reconcile (exit-code contract, JSON usage, Known limitations) + CLAUDE.md / PROGRESS.md brought to reality; docs-only (T1)
