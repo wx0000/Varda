@@ -4,7 +4,8 @@
 
 Varda ingests heterogeneous log files — Apache access logs and Linux `auth.log` —
 detects security incidents using rules defined in a YAML config, and **correlates
-findings across files by source IP** to reconstruct multi-stage attacks. The output
+findings across files by actor** (source IP, or username for `sudo`) to reconstruct
+multi-stage attacks. The output
 is a grouped, severity-sorted, human-readable report that tells you *what* happened,
 *where*, *when*, *why* it was flagged, and *how serious* it is — without sending you
 back to the raw logs.
@@ -27,7 +28,7 @@ bundled `sample-logs/`, Varda surfaces:
 | `203.0.113.5` | Path traversal `GET /admin/../../../etc/passwd`, preceded by `/admin` probing, **correlated** with SSH user enumeration | **High** | Web-side intrusion attempt plus credential discovery |
 | `10.0.0.88` | SQL injection — `UNION SELECT` and `DROP TABLE` payloads in `/search?q=` | **High** | Two distinct injection attempts |
 | `172.16.0.20` | Recon scan — burst of `/admin`, `/phpmyadmin`, `/wp-admin`, `/.env`, `/config.php` within ~1s | **Medium** | Automated path enumeration |
-| `johndoe` | Sensitive-file access — `sudo cat /etc/shadow` | **Medium/High** | Password-hash file read by a named user; flagged for review |
+| `johndoe` | Sensitive-file access — `sudo` read of `/etc/shadow` | **High** | Password-hash file read by a named user — legitimate admin or insider; flagged for review |
 
 ## What it deliberately does *not* flag
 
@@ -85,7 +86,7 @@ flowchart LR
     B --> C[Normalized events]
     C --> D[Detection engine<br/>rules from YAML]
     D --> E[Findings]
-    E --> F[Correlation<br/>join by source IP]
+    E --> F[Correlation<br/>join by actor]
     F --> G[Reporter<br/>grouped · severity-sorted]
     G --> H[Actionable report]
 ```
@@ -94,8 +95,11 @@ flowchart LR
   lines are skipped and counted, never fatal.
 - **Detection engine** applies rules loaded from `rules.yaml`. Thresholds, patterns, and
   severities are configuration — not code.
-- **Correlation** joins findings across files by source IP and orders them chronologically
-  into a per-IP **attack story** (recon → attempt → success → lateral movement).
+- **Correlation** joins findings across files **by actor** — source IP for web/SSH events,
+  username for `sudo` — and orders them chronologically into a per-actor **attack story**
+  (recon → attempt → success → lateral movement). The cross-source breach cases
+  (`10.0.0.50`, `203.0.113.5`) join by IP; `sudo` actors (`johndoe`, `deploy`) join by
+  username.
 - **Reporter** groups by IP/incident, sorts by severity, and emits the final report.
 
 ### Configuring rules — `rules.yaml`
@@ -103,28 +107,105 @@ flowchart LR
 Rules are data. Adding a detection or changing a threshold never requires editing the
 engine.
 
-```yaml
-- name: brute_force_login        # unique identifier
-  type: threshold                # regex | threshold | sequence
-  threshold: { count: 4, window_seconds: 10 }
-  severity: high                 # low | medium | high
-  description: "N failed logins within a window followed by a success"
+Each rule names an evaluator (`type`), a `selector` that picks the events it looks at,
+and the parameters for that evaluator. Three evaluators cover the whole dataset:
+`regex` (one line is dispositive), `threshold` (volume in a time window), and `sequence`
+(ordered state — N failures *then* a success). The following are the real rules, verbatim
+from `rules.yaml`:
 
-- name: sql_injection
+```yaml
+# sequence — N failed logins (401) then a success (200) on /login from one IP.
+- name: brute_force_login
+  type: sequence                   # regex | threshold | sequence
+  severity: high                   # low | medium | high
+  description: "Repeated failed logins (401) then a success (200) on /login from one IP — credentials guessed."
+  selector:
+    kind: http_request             # which event kind to consider
+    where:
+      uri: /login                  # field equality predicate
+  sequence:
+    failure_status: 401
+    success_status: 200
+    min_failures: 3
+    window_seconds: 60
+
+# regex — SQL-injection keyword structure in the URI (the rule is `sqli_in_uri`).
+- name: sqli_in_uri
   type: regex
-  pattern: "(?i)(union\\s+select|drop\\s+table|;\\s*--)"
   severity: high
-  description: "SQL injection payload structure in a query string"
+  description: "SQL-injection keyword sequence in the request URI (UNION SELECT / DROP TABLE)."
+  selector:
+    kind: http_request
+  field: uri                       # which event field the pattern matches against
+  pattern: "(?i)(union\\s+select|drop\\s+table)"
+
+# threshold — a burst of DISTINCT error-returning paths from one IP (recon scan).
+- name: recon_path_scan
+  type: threshold
+  severity: medium
+  description: "Burst of distinct paths returning 403/404 from one IP — automated path/recon scanning."
+  selector:
+    kind: http_request
+    where:
+      status_in: [403, 404]        # membership predicate
+  distinct: uri                    # count DISTINCT uris, not raw hits
+  threshold:
+    count: 5
+    window_seconds: 5
 ```
 
 | Field | Applies to | Meaning |
 |---|---|---|
-| `name` | all | Unique rule identifier |
-| `type` | all | Which engine handles it: `regex`, `threshold`, or `sequence` |
-| `pattern` | `regex` | Regular expression to match against the event |
-| `threshold` | `threshold` | `{ count, window_seconds }` — N events within T seconds |
-| `severity` | all | `low` / `medium` / `high` |
-| `description` | all | One line: what it catches and why |
+| `name` | all | Unique rule identifier (shown in the report) |
+| `type` | all | Which evaluator runs it: `regex`, `threshold`, or `sequence` |
+| `severity` | all | `low` / `medium` / `high` — traced to the rule, not guessed |
+| `description` | all | One line: what it catches and why (surfaced verbatim in the report) |
+| `selector.kind` | all | Event kind to consider (`http_request`, `sudo_command`, …); omit to match across kinds |
+| `selector.where` | all (optional) | Field predicates: equality (`status: 403`, `uri: /login`) or `status_in: [403, 404]` membership |
+| `field` | `regex` | Which event field the `pattern` is matched against (e.g. `uri`, `command`) |
+| `pattern` | `regex` | Regular expression (compiled once at load time) |
+| `threshold` | `threshold` | `{ count, window_seconds }` — N events within T seconds (sliding window) |
+| `distinct` | `threshold` (optional) | Count *distinct* values of this field instead of raw events |
+| `sequence` | `sequence` | `{ failure_status, success_status, min_failures, window_seconds }` — ≥N failures then a success within the window |
+
+### Documenting dismissals — `dismissals:`
+
+The "why NOT flagged" section is configuration too. A dismissal is **not** a detection: it
+raises no alarm and produces no `Finding`. It reuses the same `selector` primitive the
+rules use to pick the evidence line(s), then renders the human `reason`.
+
+```yaml
+dismissals:
+  - label: 192.168.1.14                          # actor/handle shown in the report
+    looks_like: SQL injection (apostrophe in query)
+    selector:
+      kind: http_request
+      where:
+        ip: 192.168.1.14
+    reason: "Apostrophe in the surname O'Brien, not injection. The SQLi rule matches injection structure (UNION SELECT / DROP TABLE), not a stray quote."
+
+  - label: deploy                                # kind-less selector spans BOTH the
+    looks_like: privileged ssh + sudo            # publickey login and the sudo command,
+    selector:                                    # because both carry user == "deploy"
+      where:
+        user: deploy
+    reason: "Key-authenticated (publickey, not password) admin session running a known ops command (systemctl restart nginx) — legitimate, not an intrusion."
+```
+
+| Field | Meaning |
+|---|---|
+| `label` | The actor/handle shown in the `NOT FLAGGED (reviewed)` section |
+| `looks_like` | The surface pattern it superficially resembles |
+| `selector` | Same `select` primitive as rules — picks the real evidence line(s) to show |
+| `reason` | The human judgment: why this is benign |
+
+Two behaviors make this judgment rather than a hardcoded allow-list:
+
+- **Grounded, or silent.** A dismissal renders **only if its `selector` matches a real log
+  line**; if nothing matches it is skipped silently — the report never claims a dismissal
+  for an actor absent from the logs.
+- **Consistency guard.** If any matched event's actor *also* produced a finding, the
+  dismissal is dropped. An actor can never be both flagged and dismissed.
 
 ---
 
@@ -161,30 +242,90 @@ The thinking, not just the usage.
 
 ## Example output
 
-> Representative of the report format. Finalize the exact rendering against a real run.
+> Verbatim output of `python analyze.py sample-logs/webserver.log sample-logs/auth.log`.
 
 ```
-=== SECURITY ANALYSIS REPORT ===
-Sources: webserver.log, auth.log   |   Parsed: 31 lines   |   Skipped (malformed): 1
+=== VARDA SECURITY ANALYSIS ===
+Sources: webserver.log, auth.log
+Parsed: 44 events  |  Skipped (malformed): 1
 
-[HIGH] 10.0.0.50 — Credential brute force → successful breach
-  Attack story (chronological):
-    10:00:03–06  webserver  4× POST /login → 401          (rule: brute_force_login)
-    10:00:03–06  auth        4× Failed password for admin  (rule: ssh_failed_burst)
-    10:00:07     webserver  POST /login → 200              (success after failures)
-    10:00:07     auth        Accepted password for admin   (CORRELATED → breach)
-  Why: failure burst on two independent sources resolving to the same IP, then success.
+Incidents: 5 (severity-sorted)
 
-[HIGH] 203.0.113.5 — Path traversal + SSH user enumeration
-  ...
+[HIGH] 10.0.0.50 — CONFIRMED BREACH (cross-source: auth.log + webserver.log)
+  What:  brute_force_login — Repeated failed logins (401) then a success (200) on /login from one IP — credentials guessed.
+  When:  10:00:03 – 10:00:25
+  Story: attempt×8 → success×2
+    10:00:03  auth.log:1        attempt   Failed password for admin
+    10:00:03  webserver.log:3   attempt   POST /login → 401  [brute_force_login]
+    10:00:04  auth.log:2        attempt   Failed password for admin
+    10:00:04  webserver.log:4   attempt   POST /login → 401  [brute_force_login]
+    10:00:05  auth.log:3        attempt   Failed password for admin
+    10:00:05  webserver.log:5   attempt   POST /login → 401  [brute_force_login]
+    10:00:06  auth.log:4        attempt   Failed password for admin
+    10:00:06  webserver.log:6   attempt   POST /login → 401  [brute_force_login]
+    10:00:07  auth.log:5        success   Accepted password for admin
+    10:00:07  webserver.log:7   success   POST /login → 200  [brute_force_login]
+    10:00:25  auth.log:12       (context) Connection closed
+  Why:   Repeated failed logins (401) then a success (200) on /login from one IP — credentials guessed. Corroborated across sources with a successful login — breach confirmed.
 
-[MEDIUM] 172.16.0.20 — Automated recon scan
-  ...
+[HIGH] 203.0.113.5 — attempted, no breach (cross-source: auth.log + webserver.log)
+  What:  repeated_forbidden_access — Multiple 403 Forbidden responses from one IP in a short window — access probing.
+         path_traversal — Directory-traversal sequence or /etc/passwd reference in the request URI.
+  When:  10:00:09 – 10:00:12
+  Story: recon×6 → attempt
+    10:00:09  auth.log:6        recon     Failed password for invalid user test
+    10:00:09  webserver.log:9   recon     GET /admin → 403  [repeated_forbidden_access]
+    10:00:10  auth.log:7        recon     Failed password for invalid user root
+    10:00:10  webserver.log:10  recon     GET /admin/ → 403  [repeated_forbidden_access]
+    10:00:11  auth.log:8        recon     Failed password for invalid user ubuntu
+    10:00:11  webserver.log:11  recon     GET /admin/config → 403  [repeated_forbidden_access]
+    10:00:12  webserver.log:12  attempt   GET /admin/../../../etc/passwd → 400  [path_traversal]
+  Why:   Multiple 403 Forbidden responses from one IP in a short window — access probing. Directory-traversal sequence or /etc/passwd reference in the request URI. Corroborated across sources as reconnaissance; no successful login — attempted, not breached.
 
---- Not flagged (reviewed, benign) ---
-  192.168.1.14  /search?q=O'Brien   apostrophe in a surname, not SQLi
-  deploy        publickey + sudo    legitimate key-auth admin operation
-  10.0.0.99     429 after POSTs     rate limiting, not failed authentication
+[HIGH] 10.0.0.88 — single-source
+  What:  sqli_in_uri — SQL-injection keyword sequence in the request URI (UNION SELECT / DROP TABLE).
+  When:  10:00:14 – 10:00:16
+  Story: attempt×2
+    10:00:14  webserver.log:14  attempt   GET /search?q=' UNION SELECT * FROM users-- → 200  [sqli_in_uri]
+    10:00:16  webserver.log:16  attempt   GET /search?q=1; DROP TABLE users-- → 200  [sqli_in_uri]
+  Why:   SQL-injection keyword sequence in the request URI (UNION SELECT / DROP TABLE).
+
+[HIGH] johndoe — single-source
+  What:  sensitive_file_access — Sudo read of a password-hash file (/etc/shadow) by a named user — flag for review: could be a legitimate admin action or an insider; verify the user.
+  When:  10:00:15 – 10:00:15
+  Story: lateral
+    10:00:15  auth.log:9        lateral   sudo COMMAND=/bin/cat /etc/shadow  [sensitive_file_access]
+  Why:   Sudo read of a password-hash file (/etc/shadow) by a named user — flag for review: could be a legitimate admin action or an insider; verify the user.
+
+[MEDIUM] 172.16.0.20 — single-source
+  What:  recon_path_scan — Burst of distinct paths returning 403/404 from one IP — automated path/recon scanning.
+  When:  10:00:18 – 10:00:19
+  Story: recon×6
+    10:00:18  webserver.log:19  recon     GET /admin → 403  [recon_path_scan]
+    10:00:18  webserver.log:20  recon     GET /phpmyadmin → 404  [recon_path_scan]
+    10:00:18  webserver.log:21  recon     GET /wp-admin → 404  [recon_path_scan]
+    10:00:18  webserver.log:22  recon     GET /administrator → 404  [recon_path_scan]
+    10:00:19  webserver.log:23  recon     GET /.env → 404  [recon_path_scan]
+    10:00:19  webserver.log:24  recon     GET /config.php → 404  [recon_path_scan]
+  Why:   Burst of distinct paths returning 403/404 from one IP — automated path/recon scanning.
+
+--- NOT FLAGGED (reviewed) ---
+[REVIEWED] 192.168.1.14 — looks like SQL injection (apostrophe in query)
+  Evidence: webserver.log:15  GET /search?q=O'Brien → 200
+  Reason:   Apostrophe in the surname O'Brien, not injection. The SQLi rule matches injection structure (UNION SELECT / DROP TABLE), not a stray quote.
+
+[REVIEWED] deploy — looks like privileged ssh + sudo
+  Evidence: auth.log:10  Accepted publickey for deploy
+  Evidence: auth.log:11  sudo COMMAND=/bin/systemctl restart nginx
+  Reason:   Key-authenticated (publickey, not password) admin session running a known ops command (systemctl restart nginx) — legitimate, not an intrusion.
+
+[REVIEWED] 10.0.0.99 — looks like brute force (repeated POSTs)
+  Evidence: webserver.log:28  POST /api/users → 200
+  Evidence: webserver.log:29  POST /api/users → 200
+  Evidence: webserver.log:30  POST /api/users → 200
+  Evidence: webserver.log:31  POST /api/users → 200
+  Evidence: webserver.log:32  POST /api/users → 429
+  Reason:   Repeated POSTs ending in 429 (throttled), not 401. This is rate limiting, not failed authentication.
 ```
 
 ---
@@ -222,9 +363,15 @@ the scaling model rather than to inflate the scope.
   iteration so memory stays flat regardless of file size, with time-windowed buffers for
   the time-based rules (N events in T seconds) and deduplication of repeated findings.
 - **CI integration.** The CLI is non-interactive and returns a meaningful exit code, so it
-  drops into a pipeline unchanged. A minimal illustrative `Jenkinsfile` (build → run the
-  analyzer on a log artifact → publish the report, fail the stage on high-severity
-  findings) demonstrates the shape; production wiring is out of scope here.
+  drops into a pipeline unchanged. A minimal `Jenkinsfile` *would* sketch the shape
+  (build → run the analyzer on a log artifact → publish the report → fail the stage on a
+  high-severity finding); it is described here rather than committed, since production
+  wiring is out of scope.
+- **JSON output for pipeline consumers.** A `--format json` flag would emit the same
+  findings, correlations, and dismissals as structured records, so downstream tooling
+  (SIEM ingest, alerting, dashboards) can consume the analysis without scraping the text
+  report. The text renderer and a JSON renderer would share the one
+  `Correlation` / `ResolvedDismissal` data model — only the final serialization differs.
 - **Notification hooks.** A thin notifier interface (`notify(event, report)` with pluggable
   backends) would let a run emit start/finish events without coupling the detection core to
   any transport. Left as an interface boundary, not implemented.
@@ -238,9 +385,18 @@ the scaling model rather than to inflate the scope.
 ```
 .
 ├── analyze.py            # CLI entrypoint (argument parsing → pipeline)
-├── rules.yaml            # detection rules (configuration, not code)
-├── requirements.txt
+├── parser.py             # P1: Apache + syslog line parsers → normalized Events
+├── detector.py           # P2: config-driven detection engine (regex/threshold/sequence)
+├── correlator.py         # P3: cross-file join by actor + per-actor attack story
+├── reporter.py           # P4: grouped, severity-sorted report + "why NOT flagged"
+├── rules.yaml            # detection rules + dismissals (configuration, not code)
+├── requirements.txt      # pinned deps (pytest, PyYAML)
+├── conftest.py           # makes `import analyze` resolve from tests/
+├── CLAUDE.md             # working protocol + golden dataset (steers the build)
+├── PROGRESS.md           # build checklist & schedule
 ├── sample-logs/          # webserver.log (Apache) + auth.log (syslog)
-├── tests/                # table-driven pytest: positive, negative, malformed
-└── docs/ai-history/      # development transcripts (how the work was done)
+├── tests/                # table-driven pytest: positive, negative, malformed, E2E
+└── docs/
+    ├── TESTING.md        # test matrix + manual verification procedure
+    └── ai-history/       # development transcripts (how the work was done)
 ```

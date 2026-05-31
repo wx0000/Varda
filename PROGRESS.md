@@ -9,7 +9,7 @@
 - **Question every generation.** Don't accept a diff blind. After Claude Code writes a rule/parser: read it, ask one probing question, pull a test. Useful prompts: *"which log lines does this fire on / not fire on?"*, *"prove with a test that O'Brien is not flagged"*, *"where does this crash on malformed input?"*, *"give me 3 inputs that break this"*, *"what's the weakest part here?"*
 - **Catch sycophancy.** If you push back and it instantly flips, ask *"are you agreeing because I'm right, or because I pushed?"* Make it defend or concede with a reason.
 - **Demand proof, not assertion.** Replace "looks good" with "prove it with a test."
-- **Hygiene.** Private machine, private repo. No real employer data, names, URLs, or ticket prefixes anywhere.
+- **Hygiene.** Public repo from the first push — assume everything is visible. No real employer data, names, URLs, or ticket prefixes anywhere.
 - **Transcript.** `/export` every Claude Code session into `docs/ai-history/`. It's part of the submission — easy to forget mid-flow.
 - **Commit per logical step**, conventional + human-readable message. Never commit failing tests.
 - **Bounded creativity.** 1–2 sharp creative moves done well beat five half-baked ones. The correlation engine and the "attack story" output are where creativity lands.
@@ -74,7 +74,7 @@
 - [ ] Full `pytest` green (all D-positives + all F-negatives + malformed)
 - [ ] Data hygiene pass (no real employer data anywhere)
 - [ ] `/export` all Claude Code sessions → `docs/ai-history/` + a tiny index (planning / build / cross-model)
-- [ ] Repo made public
+- [x] Repo public since the first push at P0 (not a P7 step — just confirm it is still public before sending the link)
 - [ ] Final read-through of README
 - [ ] Email sent to recruiter with the repo link
 - [ ] **Clean-machine install check.** On a second machine (or a fresh clone
