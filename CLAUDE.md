@@ -11,7 +11,7 @@ A command-line tool (Python) that:
 1. Ingests one or more log files (`webserver.log` — Apache access; `auth.log` — syslog).
 2. Parses both line formats.
 3. Detects security incidents via **configurable rules** (thresholds and patterns live in a YAML config, never hardcoded).
-4. **Correlates** findings across files by source IP.
+4. **Correlates** findings across files by actor (source IP, or username for `sudo`).
 5. Emits a **clear, actionable** report (what / where / when / why / severity), grouped and sorted.
 
 Run shape: `python analyze.py webserver.log auth.log [--config rules.yaml]`. No server, no MCP — a script with arguments.
@@ -69,7 +69,7 @@ If you skip a step, say which one and why. The human reviews and decides; your j
 - **Configurable, not hardcoded.** Thresholds (e.g. N failures in T seconds), patterns, and severities live in `rules.yaml`. A new rule or a changed threshold must not require touching the core engine.
 - **No rule without a real log line.** Every rule must map to at least one concrete line in the provided logs. Do not add speculative detections.
 - **Severity is justified, not vibes.** Each finding's severity traces to its rule, not to a guess.
-- **Correlation is required**, not optional — D1 and D2 appear in both files and must be linked by IP. Treat the correlation engine as a centerpiece, not an afterthought.
+- **Correlation is required**, not optional — D1 and D2 appear in both files and must be linked by actor (source IP, or username for `sudo`). Treat the correlation engine as a centerpiece, not an afterthought.
 
 ## False positives are a feature
 
@@ -128,7 +128,7 @@ A change is done when ALL pass:
 
 ## Scope Guardrail
 
-- **Mandatory baseline (build all of it):** parse both formats, all D-detections, F-traps handled, cross-file correlation by IP, rules in YAML, pytest (positive + negative), actionable report, README with decisions + trade-offs + ARCHITECTURE section + "future work / scaling" section.
+- **Mandatory baseline (build all of it):** parse both formats, all D-detections, F-traps handled, cross-file correlation by actor (source IP, or username for `sudo`), rules in YAML, pytest (positive + negative), actionable report, README with decisions + trade-offs + ARCHITECTURE section + "future work / scaling" section.
 - **Extras (only if time remains after baseline):** JSON output for pipelines, generator-based file reading for high volume, plugin-style rules. If not coded, these go into README "future work" as prose — not as half-finished code.
 - The reviewer asked for an *evolving, high-volume, continuous* context: address it primarily in the README scaling section (streaming ingestion, time windows for time-based rules, dedup, alerting integration) plus generator-based reading in code. Do not build a streaming pipeline — that is overkill for the time budget.
 
@@ -138,14 +138,54 @@ A change is done when ALL pass:
 
 > Living section — update at the end of every session.
 
-- **Phase:** P4 done — next P5 README / ARCHITECTURE / scaling.
-- **Next concrete task:** P5 — README: How-to-run (exact command), design decisions + trade-offs, ARCHITECTURE (components, data flow, `rules.yaml` schema incl. the new `dismissals:` block, known limitations), and the Future-work/scaling section (streaming ingestion, time windows, dedup, alerting — prose; plus the deferred deeper-grounding item: rule-level dismissal linkage, JSON output). The pipeline is complete end-to-end: `analyze.py` → parse → detect → correlate → `reporter.render_report` emits the full text report. P5 is documentation only — no code changes to the engine.
-- **Golden Dataset coverage:** Parsing ☑ (A1–A7, B1–B7, F3 skipped+counted). Detection D1–D5 ☑ · F1/F2/F4 ☑ (P2). Correlation (P3): D1 confirmed breach ☑ · D2 recon-not-breach ☑ · single-source intact ☑ · benign actors un-anchored ☑. **Report (P4):** grouped + severity-sorted ☑ · what/where/when/why/severity per incident ☑ · per-IP phase-labeled attack story with `(context)` for unlabeled steps ☑ · verdict CONFIRMED BREACH (D1) vs attempted/no-breach (D2) ☑ · **visible "why NOT flagged" section** ☑ — F1 O'Brien, F2 deploy (both publickey + sudo lines), F4 10.0.0.99 (429) rendered as config-driven, evidence-grounded dismissals · consistency guard (flagged ⇒ never dismissed) ☑ · **E2E gate UNLOCKED** — full suite now **77 passed, 0 skipped** (9 E2E + 10 new reporter tests).
+- **Phase:** P7 hardening done (tolerant UTF-8 decode · graceful I/O errors + exit codes 0/1/2 · `--format json`) — next: P7 submission closeout (final README read-through, transcript export + index, clean-machine check, push, email).
+- **Next concrete task:** P7 submission closeout (no engine changes expected): final README read-through, `/export` all Claude Code sessions to `docs/ai-history/` + the tiny index, data-hygiene pass (no real employer data / names / URLs / ticket prefixes — `NOTES.md` gitignored, the verification note kept outside the repo), and the clean-machine install check (fresh clone in a clean virtualenv → documented steps run + report prints + `pytest` green). **Hardening shipped this phase:** tolerant UTF-8 decoding (`errors=replace`), graceful I/O / config errors with meaningful exit codes (`0` clean · `1` incidents · `2` input/config error), and an additive `--format json` renderer for CI/SIEM consumers (default text output byte-identical to before). The pipeline is complete end-to-end: `analyze.py` → parse → detect → correlate → `reporter.render_report` (text) / `render_json` (JSON); the README documents it 1:1. Local `main` is ahead of `origin` — push is the deliberate final step. (P6 cross-model check dropped — no value for a golden-dataset-bounded tool; numbering stays P0–P5 then P7.)
+- **Golden Dataset coverage:** Parsing ☑ (A1–A7, B1–B7, F3 skipped+counted). Detection D1–D5 ☑ · F1/F2/F4 ☑ (P2). Correlation (P3): D1 confirmed breach ☑ · D2 recon-not-breach ☑ · single-source intact ☑ · benign actors un-anchored ☑. **Report (P4):** grouped + severity-sorted ☑ · what/where/when/why/severity per incident ☑ · per-IP phase-labeled attack story with `(context)` for unlabeled steps ☑ · verdict CONFIRMED BREACH (D1) vs attempted/no-breach (D2) ☑ · **visible "why NOT flagged" section** ☑ — F1 O'Brien, F2 deploy (both publickey + sudo lines), F4 10.0.0.99 (429) rendered as config-driven, evidence-grounded dismissals · consistency guard (flagged ⇒ never dismissed) ☑ · **E2E gate UNLOCKED** (P4 brought the suite to 77). **P7 hardening:** suite **78 passed, 0 skipped** (+1 JSON-output test; exit-code expectations updated).
 - **Blockers:** none.
 
 ## Session Log
 
 > Append one entry per session, newest on top.
+
+### 2026-05-31 — P7 docs & hygiene (README limitations / exit codes / JSON; CLAUDE + PROGRESS reconcile)
+- **Phase / task:** P7 — docs + hygiene only, no code change. Bring the README in line with the now-shipped hardening, reconcile CLAUDE.md / PROGRESS.md to reality, and tighten hygiene. No `.py` / `rules.yaml` / README-"Example output" changes.
+- **What changed:** README — documented the exit-code contract (0/1/2 table) and `--format json` usage (one usage line + a CI/SIEM sentence + the `jq` `max_severity` gate); added a **Known limitations** section (verbatim from §4 of the private pre-submission verification note — no standalone SSH detection, timestamp assumptions, skipped-conflation, shallow dismissal grounding, streaming-not-end-to-end); moved JSON from "future work" to shipped (removed the speculative future-work bullet); `python` → `python3` in the venv-create command. `.gitignore` — added `NOTES.md`. CLAUDE.md / PROGRESS.md — reflected P7 hardening as done, ticked the now-true P7 boxes (pytest green @78, data hygiene), and fixed the stale "correlation by source IP" → "by actor (source IP, or username for `sudo`)".
+- **Golden coverage delta:** none — docs/hygiene only; suite unchanged at **78 passed, 0 skipped**; default text output byte-identical to baseline (diff verified against `/tmp/varda_baseline.txt`).
+- **Decisions / trade-offs:**
+  - **Only §4 of the verification note is repo-safe.** §2/§3/§6 are private working notes (process, gaps, open items) and were deliberately NOT copied; the note itself lives outside the repo and is not committed.
+  - **README "Example output" left byte-for-byte untouched** — it is verbatim tool output; editing it would risk silent drift from the code.
+  - **No fabricated phases.** Numbering stays P0–P5 then P7; the hardening and this closeout are both P7.
+- **Tests:** `.venv/bin/python -m pytest -q` → **78 passed, 0 skipped** (docs-only; nothing to break).
+- **Interim run:** `analyze.py` on the sample logs → diff vs the P5 baseline **IDENTICAL**.
+- **Transcript exported to `docs/ai-history/`:** ☐ (user-controlled `/export`).
+- **Commit:** `docs(readme):`, `chore(gitignore):`, `docs:` (CLAUDE/PROGRESS reconcile).
+
+### 2026-05-31 — P7 hardening (UTF-8 tolerance · exit codes · JSON)
+- **Phase / task:** P7 — robustness + a CI/SIEM-consumable surface, ahead of submission closeout. Code-level (not docs): tolerant decoding, a clean error/exit-code contract, and an additive JSON renderer. No detection / correlation behaviour changed.
+- **What changed:** `parser.py` reads with `errors=replace` so non-UTF-8 bytes never abort a run (decode failures degrade to replacement chars, still parsed / counted). `reporter.py` gained `render_json` — the same `Correlation` / `ResolvedDismissal` model serialized as records (`summary` incl. `max_severity`, `incidents[].timeline`, `dismissals[]`) for CI/SIEM. `analyze.py` wraps file I/O + config load in graceful handlers (prints `error: …` on stderr, never a traceback) and returns meaningful exit codes — `0` clean / `1` incidents / `2` input-or-config error — plus a `--format {text,json}` flag (default text output byte-identical to before).
+- **Golden coverage delta:** none — the D/F table is unchanged; default text output is byte-identical to the P5 baseline. Added a JSON-output test and updated exit-code expectations.
+- **Decisions / trade-offs:**
+  - **Additive, non-regressive.** `--format json` is a new renderer over the existing data model; the text path is untouched (diff-identical), so the README "Example output" stays true.
+  - **Exit codes are a contract, not vibes.** `1` = "something to look at" (incidents); `2` = "the tool could not run" (bad path / unreadable YAML) — distinguishable in a pipeline; `error:` goes to stderr so stdout stays clean for JSON consumers.
+  - **Tolerant decode over strict.** A single bad byte in a large log should not abort analysis; `errors=replace` keeps the never-crash guarantee at the I/O boundary, consistent with the malformed-line policy.
+- **Tests:** `.venv/bin/python -m pytest -q` → **78 passed, 0 skipped**.
+- **Interim run:** `analyze.py` on the sample logs → unchanged 5 incidents + 3 dismissals; `Parsed: 44 events | Skipped (malformed): 1`; exit code `1` (incidents present).
+- **Transcript exported to `docs/ai-history/`:** ☑ `2026-05-31-p7-build.txt` (untracked).
+- **Commit:** `fix(parser):` (utf-8, `7ab395a`), `feat(report):` (`render_json`, `5947e2e`), `feat(cli):` (exit codes + `--format json`, `2783160`), `test:` (exit-code expectations + json test, `259320d`).
+
+### 2026-05-31 — P5 README / ARCHITECTURE / scaling
+- **Phase / task:** P5 — documentation only: bring the README in line with the shipped code 1:1, document the `dismissals:` block, replace the example output with a verbatim live run, and close out the P5 end-of-session bookkeeping. No engine / parser / detector / correlator / reporter changes.
+- **What changed:** README corrected to match code 1:1 — "Configuring rules" YAML + field table rebuilt from the real `rules.yaml` (`brute_force_login` is `type: sequence`; the SQLi rule is `sqli_in_uri`; table now covers selector / field / distinct / sequence); new **dismissals** sub-section (schema + evidence-grounding + the flagged⇒never-dismissed consistency guard); "Example output" replaced with **verbatim** `analyze.py` output, **byte-identical** to a live run on the sample logs; correlation documented as joining **by actor, not source IP** (mermaid + prose); D5 severity = High; project-layout list now covers all modules + `docs/TESTING.md`; Jenkinsfile softened to conditional + a JSON-output item added to future-work. PROGRESS drift fixed: public-repo-from-P0 noted (verified public via GitHub API) and the P7 "made public" item reworded (public since P0, not a P7 step). This bookkeeping pass then ticked the P5 PROGRESS checkboxes (the optional QA-tooling note left unticked — not done) and dropped the now-cut P6 cross-model step (PROGRESS section + schedule line + index note, and the `docs/ai-history/` naming-convention clause).
+- **Golden coverage delta:** none — docs-only; suite unchanged at **77 passed, 0 skipped**. The P4 coverage table (Parsing / Detection D1–D5 / F1–F4 / Correlation / Report) stands as locked.
+- **Decisions / trade-offs:**
+  - **Docs-only, zero engine change.** P5's job was to make the README describe the code that exists, not to add behaviour. Every correction traces to a real line in `rules.yaml` / `reporter.py` (e.g. `brute_force_login` really is a `sequence`; correlation really keys on actor, not raw IP).
+  - **Verbatim example output, not paraphrased.** Pasted byte-for-byte from a live `analyze.py` run so the README cannot silently drift from the tool; a hand-edited sample would become a lie the moment the output format changes.
+  - **Dropped P6 (cross-model concept check).** No substantive value for a golden-dataset-bounded tool whose correctness is pinned by the D/F table + pytest — a second model has nothing to adjudicate. Removed from PROGRESS and the `docs/ai-history/` naming convention; **P7 label kept un-renumbered** (session logs reference P-numbers).
+- **Tests:** `.venv/bin/python -m pytest -q` → **77 passed, 0 skipped** (unchanged — no code touched).
+- **Interim run:** n/a — no engine change; the README's "Example output" is the live `analyze.py` run (5 incidents + 3 reviewed dismissals; `Parsed: 44 events | Skipped (malformed): 1`).
+- **Transcript exported to `docs/ai-history/`:** ☑ `2026-05-31-p5-build.txt` (untracked — not part of this docs commit).
+- **Plan archived to `docs/ai-history/`:** n/a — P5 was documentation, no plan-mode bridge artifact.
+- **Commit:** `docs(p5):` (README + PROGRESS drift, `2e99800`); end-of-session bookkeeping in `docs:` (this pass — complete P5 bookkeeping + drop the P6 cross-model step).
 
 ### 2026-05-31 — P4 report / actionable output
 - **Phase / task:** P4 — render the P3 `Correlation` structure into a grouped, severity-sorted, actionable report + the visible "why NOT flagged" section. Pure presentation; no new detection or correlation.

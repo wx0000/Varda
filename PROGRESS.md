@@ -47,7 +47,7 @@
 - [x] Positive test per D-item, negative test per F-item
 
 ### P3 — Cross-file correlation
-- [x] Correlate findings by source IP across web + auth
+- [x] Correlate findings by actor (source IP, or username for `sudo`) across web + auth
 - [x] **D1** linked (web brute force + ssh failed→accepted)
 - [x] **D2** linked (web traversal + ssh user enumeration)
 - [x] "Attack story" per IP (recon → attempt → success → lateral), in chronological order
@@ -59,21 +59,23 @@
 - [x] Output reads cleanly without going back to raw logs
 
 ### P5 — README + ARCHITECTURE + scaling
-- [ ] How to run (exact command)
-- [ ] Design decisions + trade-offs (the thinking, not just "how to run")
-- [ ] ARCHITECTURE: components, data flow, `rules.yaml` schema, known limitations
-- [ ] Future work / scaling: streaming ingestion, time windows for time-based rules, dedup, alerting integration (prose, not code)
+- [x] How to run (exact command)
+- [x] Design decisions + trade-offs (the thinking, not just "how to run")
+- [x] ARCHITECTURE: components, data flow, `rules.yaml` schema, known limitations
+- [x] Future work / scaling: streaming ingestion, time windows for time-based rules, dedup, alerting integration (prose, not code)
 - [ ] (optional) one-line methodology note referencing your own QA tooling discipline
 
-### P6 — Cross-model concept check (GPT-5.5)  *(≤30–45 min, after baseline is built)*
-- [ ] Run the finished approach/test-strategy past the second model
-- [ ] **Ends with YOUR decision**, not a list of differences ("models differed on X, I chose Y because Z")
-- [ ] Documented in the transcript / a short note
-
 ### P7 — Final & submit
-- [ ] Full `pytest` green (all D-positives + all F-negatives + malformed)
-- [ ] Data hygiene pass (no real employer data anywhere)
-- [ ] `/export` all Claude Code sessions → `docs/ai-history/` + a tiny index (planning / build / cross-model)
+
+**Hardening shipped this phase (robustness + CI/SIEM surface):**
+- [x] Tolerant UTF-8 decoding (`errors=replace`) — non-UTF-8 bytes never abort a run
+- [x] Graceful I/O / config errors + meaningful exit codes (`0` clean · `1` incidents · `2` input/config error)
+- [x] `--format json` output for CI/SIEM consumers (additive; default text output byte-identical; shares the `Correlation` / `ResolvedDismissal` model)
+
+**Submission closeout:**
+- [x] Full `pytest` green (all D-positives + all F-negatives + malformed) — **78 passed, 0 skipped**
+- [x] Data hygiene pass (no real employer data anywhere; `NOTES.md` gitignored, the verification note kept outside the repo)
+- [ ] `/export` all Claude Code sessions → `docs/ai-history/` + a tiny index (planning / build)
 - [x] Repo public since the first push at P0 (not a P7 step — just confirm it is still public before sending the link)
 - [ ] Final read-through of README
 - [ ] Email sent to recruiter with the repo link
@@ -105,7 +107,6 @@
 
 **Sunday (10:00 → 17:00):**
 - 10:00–12:00 — P5 README + ARCHITECTURE + scaling
-- 12:00–12:45 — P6 cross-model concept check + integrate decision
 - *(lunch)*
 - 14:00–15:30 — P7 final: full test pass, hygiene, export transcripts + index
 - 15:30–16:30 — make repo public, final read, send email
