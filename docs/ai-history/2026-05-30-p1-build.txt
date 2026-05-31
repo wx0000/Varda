@@ -699,7 +699,7 @@
 
 ⏺ Bash(f=2026-05-30-194410-*; echo "=== file ==="; ls "$f" 2>/dev/null | head;
       echo "=== PII scan (email / name / gmail) ==="; grep -inE
-      '(szaron|gmail|w\.szaron|[a-z0…)
+      '([redacted]|gmail|w\.[redacted]|[a-z0…)
   ⎿  === file ===
      === PII scan (email / name / gmail) ===
      ugrep: warning: 2026-05-30-194410-*: No such file or directory

@@ -709,7 +709,7 @@
      … +16 lines (ctrl+o to expand)
 
 ⏺ Bash(echo "=== hygiene: real-identifier scan in tracked files ===" && git grep
-      -n -i -E "szaron|gmail\.com|@.*\.(com|net|org)" -- .
+      -n -i -E "[redacted]|gmail\.com|@.*\.(com|net|org)" -- .
       ':(exclude)docs/ai-history/*' 2>/…)
   ⎿  === hygiene: real-identifier scan in tracked files ===
 ⏺ Bash(echo "=== tracked files changed (name-only) ===" && git diff --name-only
