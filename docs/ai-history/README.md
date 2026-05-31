@@ -5,7 +5,7 @@ How this project was built with AI — planning sessions, build sessions, and th
 ## Naming convention
 - Transcripts (raw session logs, `.txt`): `YYYY-MM-DD-<phase>-<role>.txt`
   - `<phase>`: `p0`, `p1`, `p2`, … (maps to PROGRESS.md phases)
-  - `<role>`: `planning` = T2 plan-mode terminal (design + adversarial stress-test); `build` = T1 executor terminal (implementation + tests); `strategy` = desktop lead chat if exported; `cross-model` = P6 second-model check
+  - `<role>`: `planning` = T2 plan-mode terminal (design + adversarial stress-test); `build` = T1 executor terminal (implementation + tests); `strategy` = desktop lead chat if exported
 - Plan artifacts (`.md`): `<phase>-<topic>.md` — the reviewed plan each build session was bridged from (e.g. `p1-parsers.md`). No date prefix; `.md` + topic distinguishes an artifact from a session log.
 
 ## Index
