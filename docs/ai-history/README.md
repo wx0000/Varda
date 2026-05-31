@@ -19,3 +19,10 @@ How this project was built with AI — planning sessions, build sessions, and th
 - `p2-detection.md` — reviewed plan (bridged T2 → T1)
 - `2026-05-30-p2-planning.txt` — adversarial rule stress-test + reviewed plan (T2)
 - `2026-05-30-p2-build.txt` — config-driven rule engine, D1–D5 rules, F-trap negatives (T1)
+### P3 — correlation
+- `p3-correlation.md` — reviewed plan (bridged T2 → T1)
+- `2026-05-31-p3-planning.txt` — cross-file correlation design + adversarial stress-test (T2)
+- `2026-05-31-p3-build.txt` — correlator implementation, attack story, 18 tests (T1)
+### P4 — report
+- `p4-report.md` — reviewed plan
+- `2026-05-31-p4-build.txt` — reporter, config-driven grounded dismissals, E2E gate unlocked; planning + build ran in one terminal this phase (no separate p4-planning) (T1)

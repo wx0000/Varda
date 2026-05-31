@@ -53,10 +53,10 @@
 - [x] "Attack story" per IP (recon → attempt → success → lateral), in chronological order
 
 ### P4 — Report / actionable output
-- [ ] Grouped by IP/incident, sorted by severity
-- [ ] Each finding: what · where · when · why (rule + evidence line) · severity
-- [ ] **F2** — "why NOT flagged" visible for deploy (legit admin) and O'Brien
-- [ ] Output reads cleanly without going back to raw logs
+- [x] Grouped by IP/incident, sorted by severity
+- [x] Each finding: what · where · when · why (rule + evidence line) · severity
+- [x] **F2** — "why NOT flagged" visible for deploy (legit admin) and O'Brien
+- [x] Output reads cleanly without going back to raw logs
 
 ### P5 — README + ARCHITECTURE + scaling
 - [ ] How to run (exact command)

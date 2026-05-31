@@ -1,0 +1,1597 @@
+ ▐▛███▜▌   Claude Code v2.1.158
+▝▜█████▛▘  Opus 4.8 · Claude Max
+  ▘▘ ▝▝    ~/AIAIAI/Claude/Varda
+
+
+❯ /clear                                                                        
+  ⎿  (no content)
+
+❯ Starting P4: report / actionable output. Plan mode — do not edit. Read        
+  CLAUDE.md, PROGRESS.md, and correlator.py / analyze.py first, then write the  
+  plan to `.claude/plans/p4-report.md`.                                         
+                                                                                
+  P4 is pure presentation — renders the existing Correlation structure, NO new  
+  detection or correlation. Scope:                                              
+  - Grouped by IP/incident, sorted by severity (then deterministic tie-break).  
+  - Each finding: what / where (source_file:line) / when / why (rule + the      
+  evidence log line) / severity.                                                
+  - Per-IP attack story: the phase-labeled chronological timeline, rendered as  
+  prose/structured output. confirmed_breach surfaces as a clear verdict (D1     
+  breach vs D2 attempted/repelled). Unlabeled context steps (ssh_close          
+  phase=None) shown without claiming a phase.                                   
+  - VISIBLE "why NOT flagged" section: F2 deploy (publickey + systemctl restart 
+  nginx = legit admin), F1 O'Brien (apostrophe ≠ SQLi). Documented dismissal,   
+  not silent omission. This is a graded judgment signal.                        
+  - The 9 E2E tests currently skipped unlock here — the plan must say exactly   
+  what they assert against the rendered output.                                 
+                                                                                
+  Resolve in the plan: output format (plain text vs structured), how the "why   
+  NOT flagged" cases are sourced (they own no finding — where does the          
+  dismissal text come from without re-introducing detection?), and the exact    
+  E2E assertions. End with the 3 weakest points of your own design.             
+
+⏺ I'll start by reading the key files to understand the current state. Let me
+  read several in parallel.
+
+  Read 3 files (ctrl+o to expand)
+
+⏺ Now let me read the detector, parser, rules config, and the test files —
+  especially the skipped E2E tests that unlock in P4.
+
+  Read 3 files (ctrl+o to expand)
+
+⏺ Now let me look at the test files, especially the skipped E2E tests that
+  unlock in P4.
+
+  Listed 1 directory (ctrl+o to expand)
+
+⏺ Let me read the E2E test file (the skipped gate), the sample logs, and the
+  smoke test.
+
+  Read 4 files (ctrl+o to expand)
+
+⏺ Let me read the correlator tests (for test patterns) and the README skeleton.
+
+  Read 2 files (ctrl+o to expand)
+
+⏺ I now have a thorough understanding of the codebase. Let me read the detector
+  tests (to finalize a small reuse decision) and pressure-test my reporter
+  design with a Plan agent in parallel.
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ Plan(Pressure-test P4 reporter design)
+  ⎿  Done (14 tool uses · 50.0k tokens · 5m 56s)
+  (ctrl+o to expand)
+
+⏺ The Plan agent validated the core design and sharpened three things: (1) the
+  E2E substring contract is the biggest fragility — anchor assertions to header
+  lines and share the sentinel as a constant; (2) load_dismissals needs
+  fail-loud validation mirroring load_rules; (3) the simpler "derive dismissals
+  purely from rules" alternative fails F4 (10.0.0.99 POSTs to /api/users, not
+  /login, so no rule selector even selects it) — which justifies the explicit
+  dismissals: block. It also verified the deploy actor-split and that selectors
+  keyed on the user field match both lines.
+
+  I confirmed test_detector.py does not import _selected, so promoting it to a
+  public select is safe.
+
+  Three genuine forks remain that change the work — let me confirm them with you
+  before finalizing.
+
+⏺ User declined to answer questions
+  ⎿  · The "why NOT flagged" cases (F1 O'Brien, F2 deploy, F4 10.0.0.99) own no 
+     Finding and no Correlation — the detector deliberately emits nothing for 
+     them. Where should the dismissal text come from? (Config-driven + grounded 
+     / Hardcoded in reporter / Config text + presence check)
+     · What output format should P4 produce? (Plain text only / Plain text + 
+     --json)
+     · How strict should the now-unlocked end-to-end benign assertions be? 
+     (Tighten to section-aware / Keep loose)
+
+❯ Plan mode — you've verified the substring-collision risk, that's enough. Fold it into the plan as a constraint (actor matching by exact equality, never substring) and finish writing p4-report.md. Stop running code; the plan is the deliverable, not an investigation. 
+
+⏺ Understood — stopping the investigation. I'll fold the substring-collision
+  finding in as a hard constraint (actor matching by exact equality, never 
+  substring) and finalize the plan. I'll also lock in defaults for the three
+  forks I was going to ask about, using my validated recommendations and the
+  project's own principles:
+
+  - Dismissals: config-driven + evidence-grounded (the simpler "derive from
+  rules" alt fails F4).
+  - Format: plain-text only (JSON is an "extra" per the scope guardrail → README
+  future-work).
+  - E2E: tighten to section-aware, with exact-equality actor matching.
+
+  Writing the plan now.
+
+⏺ Updated plan
+  ⎿  /plan to preview
+
+❯ Option 1. Constraint: the `dismissals:` block reuses the existing selector primitive only — selector + reason text, no thresholds, no sequence/correlation logic. Render a grounded dismissal when a real line matches, skip silently otherwise. It must never produce a Finding or raise an alarm — presentation of a non-detection, not a new detector. Keep the schema minimal (label / looks_like / selector / reason). 
+
+⏺ Got it — Option 1, with the schema kept minimal (label / looks_like / selector
+  / reason), reusing the existing selector primitive only, never producing a
+  Finding or alarm. One refinement this unlocks: the F2 deploy case no longer
+  needs a list of selectors — a single kind-less selector where: {user: deploy}
+  matches both the publickey ssh_auth_success and the sudo_command (both carry
+  fields["user"] == "deploy"), while http events and the other ssh lines don't.
+  That keeps the schema singular and minimal as you asked. Let me fold this into
+  the plan.
+
+⏺ Updated plan
+  ⎿  /plan to preview
+
+⏺ Updated plan
+  ⎿  Error editing file
+  Read 1 file (ctrl+o to expand)
+
+⏺ Updated plan
+  ⎿  /plan to preview
+
+⏺ Now the rules.yaml block and its F2 explanation:
+
+⏺ Updated plan
+  ⎿  /plan to preview
+
+⏺ The plan is folded in and consistent (Option 1, minimal
+  label/looks_like/selector/reason schema, single selector primitive only, never
+  a Finding/alarm, silent skip on no-match; F2 via a kind-less selector;
+  exact-equality actor matching as a hard constraint). Let me present it for
+  approval.
+  ⎿  User rejected Claude's plan:
+     ╭─────────────────────────────────────────────────────────────────────────╮
+     │ P4 — Report / Actionable Output                                         │
+     │                                                                         │
+     │ ▎ Build terminal: this is the plan for .claude/plans/p4-report.md. Pure │
+     │ ▎ presentation —                                                        │
+     │ ▎ renders the existing P3 Correlation structure. No new detection, no   │
+     │ ▎ new correlation.                                                      │
+     │                                                                         │
+     │ Context                                                                 │
+     │                                                                         │
+     │ P0–P3 are done and tested (58 passed, 9 skipped). The detection         │
+     │ (detector.py) and                                                       │
+     │ correlation (correlator.py) spines are complete: correlate(findings,    │
+     │ events) already                                                         │
+     │ returns 5 severity-sorted Correlations, each with a phase-labeled       │
+     │ chronological                                                           │
+     │ timeline, cross_source / confirmed_breach flags, sources, findings, and │
+     │ start/end. Today analyze.py main() prints a terse interim dump of       │
+     │ findings +                                                              │
+     │ correlations with a TODO(P4).                                           │
+     │                                                                         │
+     │ P4 turns that structure into the deliverable the reviewer actually      │
+     │ grades: a grouped,                                                      │
+     │ severity-sorted, actionable report (what / where / when / why /         │
+     │ severity per finding,                                                   │
+     │ a per-IP attack story), plus a visible "why NOT flagged" section for    │
+     │ the benign traps                                                        │
+     │ (F1 O'Brien, F2 deploy, F4 10.0.0.99) — documented dismissal, not       │
+     │ silent omission. The 9                                                  │
+     │ currently-skipped end-to-end tests are the gate that unlocks here. P4   │
+     │ is the last build                                                       │
+     │ phase before README (P5) and submit (P7).                               │
+     │                                                                         │
+     │ The single hard problem of P4: the benign traps own no Finding and no   │
+     │ Correlation                                                             │
+     │ (the detector deliberately emits nothing for them). So the "why NOT     │
+     │ flagged" text cannot                                                    │
+     │ come from the finding/correlation pipeline — it must be sourced without │
+     │ re-introducing                                                          │
+     │ detection.                                                              │
+     │                                                                         │
+     │ Decisions (resolved)                                                    │
+     │                                                                         │
+     │ 1. Dismissals are config-driven + evidence-grounded (Option 1). A new   │
+     │ dismissals:                                                             │
+     │ block in rules.yaml (sibling of rules:). Minimal schema: label /        │
+     │ looks_like / selector / reason — one selector per entry, reusing the    │
+     │ existing select primitive                                               │
+     │ only (kind + where equality / status_in); no thresholds, no sequence,   │
+     │ no                                                                      │
+     │ correlation logic. Each entry renders a grounded dismissal only if a    │
+     │ real log line                                                           │
+     │ matches, and skips silently otherwise — so the report never claims a    │
+     │ dismissal                                                               │
+     │ for an actor absent from the logs. It never produces a Finding and      │
+     │ never raises an                                                         │
+     │ alarm: it is the presentation of a non-detection, not a new detector.   │
+     │ This honors                                                             │
+     │ "configurable, not hardcoded" and "no claim without a real log line."   │
+     │ Rejected alternatives: hardcoding the three strings in reporter.py      │
+     │ (violates                                                               │
+     │ "configurable, not hardcoded"; would print dismissals for absent        │
+     │ actors); and deriving                                                   │
+     │ dismissals purely from "selected-by-a-rule-but-no-finding" — verified   │
+     │ to fail F4:                                                             │
+     │ 10.0.0.99 POSTs to /api/users, so no rule selector even selects it,     │
+     │ leaving it                                                              │
+     │ ungroundable by that method. The explicit block is justified over both. │
+     │ 2. Plain-text output only. One human-readable report. JSON output is an │
+     │ "extra" per                                                             │
+     │ the scope guardrail → documented in README future-work, not built in    │
+     │ P4.                                                                     │
+     │ 3. E2E tightened to section-aware, exact-equality matching. Per the     │
+     │ test file's own                                                         │
+     │ # Finalize at P4 TODO. Hard constraint: actors are matched by exact     │
+     │ token equality,                                                         │
+     │ never substring. (Substring is a live hazard — rendering deploy's       │
+     │ dismissal emits                                                         │
+     │ IP 192.168.1.100, which contains the benign browser IP 192.168.1.10; a  │
+     │ bare                                                                    │
+     │ actor in report is one dataset edit from a false pass.)                 │
+     │                                                                         │
+     │ Approach                                                                │
+     │                                                                         │
+     │ New file: reporter.py (the only real logic)                             │
+     │                                                                         │
+     │ Pure, deterministic rendering (no clock / network / randomness). Public │
+     │ surface:                                                                │
+     │                                                                         │
+     │ - render_report(correlations, dismissals, sources, parsed, skipped) ->  │
+     │ str                                                                     │
+     │ Assembles the full report string. analyze.py just print()s it.          │
+     │ - load_dismissals(path) -> list[dict] — reads the same YAML file as the │
+     │ rules,                                                                  │
+     │ returns data.get("dismissals") or [], fail-loud validation mirroring    │
+     │ detector.load_rules (detector.py:50): each entry must carry label,      │
+     │ looks_like,                                                             │
+     │ selector, reason; raise ValueError otherwise. (Closes weakness #3 — a   │
+     │ malformed                                                               │
+     │ dismissal must error, not silently vanish; a well-formed selector that  │
+     │ matches nothing                                                         │
+     │ still skips silently, by design.)                                       │
+     │ - resolve_dismissals(events, dismissals_cfg, finding_actors) ->         │
+     │ list[ResolvedDismissal]                                                 │
+     │ For each config entry, run its single selector via the shared select    │
+     │ primitive,                                                              │
+     │ collect matched events. Skip silently if nothing matches (grounding).   │
+     │ Skip                                                                    │
+     │ the entry if any matched event's actor is in finding_actors — the       │
+     │ consistency guard                                                       │
+     │ uses {e.actor for e in matched} (every evidence actor, not one), so an  │
+     │ actor can never                                                         │
+     │ appear as both a flagged incident and a dismissal.                      │
+     │ - REVIEWED_HEADER — a module-level constant sentinel string (e.g.       │
+     │ "--- NOT FLAGGED (reviewed) ---"), imported by the test so the split    │
+     │ point can't                                                             │
+     │ silently desync.                                                        │
+     │ - Relocate _phase_chain (currently analyze.py:37) here for the compact  │
+     │ phase-chain                                                             │
+     │ summary line.                                                           │
+     │                                                                         │
+     │ Report layout (the contract the tests key on):                          │
+     │                                                                         │
+     │ === VARDA SECURITY ANALYSIS ===                                         │
+     │ Sources: webserver.log, auth.log                                        │
+     │ Parsed: 31 events  |  Skipped (malformed): 1          <- satisfies the  │
+     │ "skipped" assertion                                                     │
+     │                                                                         │
+     │ Incidents: 5 (severity-sorted)                                          │
+     │                                                                         │
+     │ [HIGH] 10.0.0.50 — CONFIRMED BREACH (cross-source: auth.log +           │
+     │ webserver.log)                                                          │
+     │   What:  brute_force_login — <Finding.description from rules.yaml>      │
+     │   When:  10:00:03 – 10:00:25                                            │
+     │   Story: attempt×4 → success → (context)                                │
+     │     10:00:03  webserver.log:3   attempt    POST /login → 401            │
+     │ [brute_force_login]                                                     │
+     │     ...                                                                 │
+     │     10:00:07  webserver.log:7   success    POST /login → 200            │
+     │ [brute_force_login]                                                     │
+     │     10:00:07  auth.log:5        success    Accepted password for admin  │
+     │     10:00:25  auth.log:12       (context)  Connection closed [preauth]  │
+     │   Why:   repeated 401s then 200 on /login, corroborated by ssh Failed×4 │
+     │ → Accepted for                                                          │
+     │          admin → credentials guessed, breach confirmed.                 │
+     │                                                                         │
+     │ [HIGH] 203.0.113.5 — attempted, no breach (cross-source: auth.log +     │
+     │ webserver.log)                                                          │
+     │   ... (ssh user-enumeration is recon; no success → not a breach)        │
+     │ [HIGH] 10.0.0.88 — single-source                                        │
+     │ [HIGH] johndoe — single-source        (Why carries the                  │
+     │ legit-admin-vs-insider nuance)                                          │
+     │ [MEDIUM] 172.16.0.20 — single-source                                    │
+     │                                                                         │
+     │ --- NOT FLAGGED (reviewed) ---                                          │
+     │ [REVIEWED] 192.168.1.14 — looks like SQLi                               │
+     │   Evidence: webserver.log:15  GET /search?q=O'Brien → 200               │
+     │   Reason:   apostrophe in surname (O'Brien); the SQLi rule matches      │
+     │ injection structure                                                     │
+     │             (UNION SELECT / DROP TABLE), not a stray quote.             │
+     │ [REVIEWED] deploy — looks like privileged ssh + sudo                    │
+     │   Evidence: auth.log:10  Accepted publickey for deploy from             │
+     │ 192.168.1.100                                                           │
+     │             auth.log:11  sudo COMMAND=/bin/systemctl restart nginx      │
+     │   Reason:   key-authenticated (publickey, not password) admin session   │
+     │ running a known                                                         │
+     │             ops command — legitimate, not an intrusion.                 │
+     │ [REVIEWED] 10.0.0.99 — looks like brute force                           │
+     │   Evidence: webserver.log:28–32  5× POST /api/users (last → 429)        │
+     │   Reason:   429 throttle, not 401 — rate limiting, not failed           │
+     │ authentication.                                                         │
+     │                                                                         │
+     │ Header grammar (locked, for exact-equality extraction): every incident  │
+     │ and dismissal                                                           │
+     │ header is [TAG] <actor> — <text>, where the actor is the whitespace     │
+     │ token immediately                                                       │
+     │ after the bracket. Incident tags ∈ {HIGH,MEDIUM,LOW}; dismissal tag =   │
+     │ REVIEWED.                                                               │
+     │ This lets the test extract actor = line.split(maxsplit=2)[1] and        │
+     │ compare by exact                                                        │
+     │ set membership — no substring matching anywhere.                        │
+     │                                                                         │
+     │ Mapping to existing data (nothing recomputed):                          │
+     │ - severity → Correlation.severity (verbatim; already max-of-findings,   │
+     │ correlator.py:157).                                                     │
+     │ - verdict → pure function of two existing booleans: confirmed_breach →  │
+     │ "CONFIRMED                                                              │
+     │ BREACH"; cross_source and not confirmed_breach → "attempted, no         │
+     │ breach"; else                                                           │
+     │ "single-source". No new judgment, no detection.                         │
+     │ - what / why → Finding.description (sourced from rules.yaml) — titles   │
+     │ are not                                                                 │
+     │ hardcoded in the reporter; they come from config.                       │
+     │ - where / when → Step.event.source_file:line_no and .timestamp.         │
+     │ - phase column → Step.phase; unlabeled context (phase is None, e.g. the │
+     │ [preauth]                                                               │
+     │ ssh_connection_closed) renders as (context) — shown without claiming a  │
+     │ phase.                                                                  │
+     │                                                                         │
+     │ detector.py — one clean seam (promote, don't reach-through)             │
+     │                                                                         │
+     │ Promote the private _selected (detector.py:74) to a public              │
+     │ select(events, selector)                                                │
+     │ and keep _selected = select as an alias (zero breakage — confirmed      │
+     │ test_detector.py                                                        │
+     │ imports apply_regex/apply_sequence/apply_threshold/detect/load_rules,   │
+     │ not _selected).                                                         │
+     │ reporter.py imports select for dismissal grounding. This makes "one     │
+     │ shared selector                                                         │
+     │ vocabulary for both rules and dismissals" a named, documented seam      │
+     │ rather than a                                                           │
+     │ cross-module private import. (rules: and dismissals: then use the same  │
+     │ selector                                                                │
+     │ syntax a reviewer already learned.)                                     │
+     │                                                                         │
+     │ rules.yaml — add the dismissals: block                                  │
+     │                                                                         │
+     │ Three entries (F1/F2/F4), label = the exact actor string the E2E        │
+     │ asserts                                                                 │
+     │ (192.168.1.14, deploy, 10.0.0.99), each with a single selector. F2 is   │
+     │ the                                                                     │
+     │ interesting one: a kind-less selector where: {user: deploy} matches     │
+     │ both the                                                                │
+     │ publickey ssh_auth_success (actor 192.168.1.100) and the sudo_command   │
+     │ (actor                                                                  │
+     │ deploy) — verified: select filters e.fields, and both carry             │
+     │ fields["user"] == "deploy", while http events (no user field) and the   │
+     │ other ssh lines (user = the                                             │
+     │ targeted account: admin/test/root/ubuntu) don't match. So the minimal   │
+     │ single-selector                                                         │
+     │ schema grounds the full two-line deploy story without a list.           │
+     │                                                                         │
+     │ dismissals:                                                             │
+     │   - label: 192.168.1.14                                                 │
+     │     looks_like: SQL injection (apostrophe in query)                     │
+     │     selector: { kind: http_request, where: { ip: 192.168.1.14 } }       │
+     │     reason: "Apostrophe in surname (O'Brien); SQLi rule matches         │
+     │ injection structure, not a stray quote."                                │
+     │   - label: deploy                                                       │
+     │     looks_like: privileged ssh + sudo                                   │
+     │     selector: { where: { user: deploy } }      # kind-less: matches     │
+     │ publickey login + sudo                                                  │
+     │     reason: "Key-authenticated (publickey) admin running a known ops    │
+     │ command — legitimate."                                                  │
+     │   - label: 10.0.0.99                                                    │
+     │     looks_like: brute force (repeated POSTs)                            │
+     │     selector: { kind: http_request, where: { ip: 10.0.0.99 } }          │
+     │     reason: "429 throttle, not 401 — rate limiting, not failed          │
+     │ authentication."                                                        │
+     │                                                                         │
+     │ analyze.py — delegate to the reporter                                   │
+     │                                                                         │
+     │ Replace the interim findings/correlations dump (analyze.py:75–110) and  │
+     │ the TODO(P4)                                                            │
+     │ with: dismissals = load_dismissals(args.config), then                   │
+     │ print(render_report(...)). The                                          │
+     │ parse summary (currently analyze.py:64–68) moves into the report header │
+     │ so the whole                                                            │
+     │ report is one self-contained string. Move _phase_chain out to           │
+     │ reporter.py.                                                            │
+     │                                                                         │
+     │ Tests                                                                   │
+     │                                                                         │
+     │ tests/test_end_to_end.py — unlock + tighten. Remove the pytestmark =    │
+     │ skip                                                                    │
+     │ (line 22). Rewrite _run to build region sets:                           │
+     │ - Split the captured report on reporter.REVIEWED_HEADER (imported       │
+     │ constant) → [incidents, reviewed].                                      │
+     │ - incident_actors = {token after [HIGH|MEDIUM|LOW]}; reviewed_actors =  │
+     │ {token after [REVIEWED]}.                                               │
+     │ - test_true_positive_is_reported: assert each MUST_DETECT source in     │
+     │ incident_actors (exact equality).                                       │
+     │ - test_benign_case_is_not_alarmed: assert each MUST_NOT_ALARM source in │
+     │ reviewed_actors AND not in incident_actors (exact equality, never in    │
+     │ report).                                                                │
+     │ - test_malformed_line_is_counted_not_fatal: keep — "skipped" in         │
+     │ report.lower() (the header prints Skipped (malformed): 1).              │
+     │                                                                         │
+     │ New tests/test_reporter.py (table-driven, over the REAL logs, mirroring │
+     │ the                                                                     │
+     │ test_correlator.py fixture chain events→findings→correlations):         │
+     │ - resolve_dismissals returns the 3 grounded dismissals; each carries    │
+     │ its real evidence                                                       │
+     │ events (assert 192.168.1.14/deploy/10.0.0.99 resolve, F2 resolves both  │
+     │ lines).                                                                 │
+     │ - Negative dismissal test (mirrors the F-trap discipline): a dismissal  │
+     │ whose selector                                                          │
+     │ matches nothing (where: {user: ghost}) is omitted — proves the report   │
+     │ never                                                                   │
+     │ fabricates a dismissal.                                                 │
+     │ - Consistency guard: a dismissal whose evidence actor is in             │
+     │ finding_actors is suppressed.                                           │
+     │ - Verdict: render_report text contains CONFIRMED BREACH for 10.0.0.50   │
+     │ and not for                                                             │
+     │ 203.0.113.5 (D1-vs-D2 distinction surfaces).                            │
+     │ - Context step: the ssh_connection_closed line renders with (context)   │
+     │ and no phase                                                            │
+     │ word (success/lateral) on it.                                           │
+     │ - Determinism: render_report(...) == render_report(...) (no             │
+     │ clock/random).                                                          │
+     │                                                                         │
+     │ Critical files                                                          │
+     │                                                                         │
+     │ - reporter.py (new) — render_report, load_dismissals,                   │
+     │ resolve_dismissals, REVIEWED_HEADER, relocated _phase_chain.            │
+     │ - detector.py — promote _selected → public select (+ alias).            │
+     │ - rules.yaml — add dismissals: block.                                   │
+     │ - analyze.py — delegate main() to render_report; drop interim dumps +   │
+     │ TODO(P4).                                                               │
+     │ - tests/test_end_to_end.py — unlock skip; section-aware, exact-equality │
+     │ assertions.                                                             │
+     │ - tests/test_reporter.py (new) — grounding, negative, guard, verdict,   │
+     │ context, determinism.                                                   │
+     │ - correlator.py — read-only source of Correlation/Step/flags; nothing   │
+     │ recomputed.                                                             │
+     │                                                                         │
+     │ Verification                                                            │
+     │                                                                         │
+     │ 1. .venv/bin/python -m pytest -q → all green, 0 skipped (the 9 E2E      │
+     │ unlock; new                                                             │
+     │ reporter tests added). Confirms every D positive surfaces, every F trap │
+     │ lands under                                                             │
+     │ REVIEWED (not as a finding), malformed is counted.                      │
+     │ 2. .venv/bin/python analyze.py sample-logs/webserver.log                │
+     │ sample-logs/auth.log → eyeball:                                         │
+     │ header shows Skipped (malformed): 1; 5 incidents severity-sorted        │
+     │ (10.0.0.50 first,                                                       │
+     │ 172.16.0.20 MEDIUM last); 10.0.0.50 = CONFIRMED BREACH, 203.0.113.5 =   │
+     │ attempted /                                                             │
+     │ no breach; the [preauth] close line reads (context); 3 dismissals under │
+     │ the sentinel.                                                           │
+     │ 3. Config-drive spot check: delete a dismissals: entry → that block     │
+     │ disappears from the                                                     │
+     │ report with no code change (parity with the rules-are-config            │
+     │ discipline).                                                            │
+     │                                                                         │
+     │ 3 weakest points of this design (honest)                                │
+     │                                                                         │
+     │ 1. The E2E gate is still coupled to the report's header grammar.        │
+     │ Exact-equality                                                          │
+     │ matching kills the substring hazard, but the test now depends on [TAG]  │
+     │ actor — line                                                            │
+     │ structure and the REVIEWED_HEADER constant. A future reformat of the    │
+     │ headers desyncs                                                         │
+     │ the gate. Mitigated by sharing the sentinel as an imported constant and │
+     │ asserting on a                                                          │
+     │ stable grammar — reduced, not eliminated. (This is "the single          │
+     │ highest-value test," so                                                 │
+     │ the coupling is a real cost.)                                           │
+     │ 2. Dismissal grounding is shallow. The selector (kind + field-equality) │
+     │ proves the                                                              │
+     │ benign line exists for that actor — not that it's benign for the stated │
+     │ reason. The                                                             │
+     │ vocabulary can't express the actual discriminator ("apostrophe but not  │
+     │ UNION SELECT",                                                          │
+     │ "429 not 401"); the human reason is unverifiable by the tool. If        │
+     │ someone widened the                                                     │
+     │ SQLi regex to match O'Brien, the dismissal would still print, now       │
+     │ contradicting a real                                                    │
+     │ finding. The consistency guard catches actor-level collision (flagged ⇒ │
+     │ not dismissed)                                                          │
+     │ but not this rule-level contradiction. A deeper design would link each  │
+     │ dismissal to a                                                          │
+     │ specific rule's non-firing on that line; deferred (README future-work). │
+     │ 3. dismissals: is a second config schema in a second module. load_rules │
+     │ lives in                                                                │
+     │ detector.py; load_dismissals in reporter.py. Even with mirrored         │
+     │ fail-loud                                                               │
+     │ validation, a semantically wrong-but-well-formed selector (matches      │
+     │ nothing) is                                                             │
+     │ indistinguishable from a correctly-suppressed absent-evidence dismissal │
+     │ — a silent                                                              │
+     │ miss looks identical to correct behavior. The negative test pins the    │
+     │ intended behavior,                                                      │
+     │ but the failure mode (typo → silent drop) has no runtime signal.        │
+     ╰─────────────────────────────────────────────────────────────────────────╯
+
+❯ Plan approved — build it. One addition: add a test that locks weakness #2's   
+  seam. Today the consistency guard suppresses a dismissal whose actor is in    
+  finding_actors. Add a test asserting exactly that for 192.168.1.14: with the  
+  current narrow SQLi rule it resolves as a dismissal (not a finding); document 
+  in a comment that if the SQLi rule ever widened to match O'Brien, the guard   
+  would flip it out of REVIEWED — so the guard's behavior is pinned and         
+  visible, not implicit. Don't build the deeper rule-level linkage (stays       
+  README future-work).                                                          
+                                                                                
+  Two reminders for the build, not the plan: tests must be green at 0 skipped   
+  before any commit, and after the build /export this session to                
+  docs/ai-history/2026-05-31-p4-build.txt and commit it with the code — don't   
+  leave the transcript untracked like P3.                                       
+
+⏺ Plan approved. Building P4 now. I'll fold in the weakness-#2 seam-lock test
+  you asked for, reach green at 0 skipped before any commit, and export+commit
+  the transcript at the end. Note: /export is a CLI command only you can type —
+  I'll prep everything and prompt you for it at the end so it lands in the same
+  commit as the code.
+
+  Let me start with the detector.py seam: promote _selected → public select.
+
+⏺ Update(detector.py)
+  ⎿  Added 8 lines, removed 2 lines
+      71  
+      72  
+      73  # --- selection -----------------------------------------------
+          --------------
+      74 -def _selected(events: list[Event], selector: dict) -> Iterator[
+         -Event]:                                                        
+      74 +def select(events: list[Event], selector: dict) -> Iterator[Eve
+         +nt]:                                                           
+      75      """Filter events by ``kind`` and the optional ``where`` pre
+          dicates.
+      76  
+      77 +    The shared selector primitive: detection rules use it to pi
+         +ck candidate                                                   
+      78 +    events, and the P4 reporter reuses it to ground "why NOT fl
+         +agged" dismissals                                              
+      79 +    (selection only — it yields events, never a ``Finding`` or 
+         +an alarm).                                                     
+      80 +                                                               
+      81      Supported predicates (kept small + table-driven so new rule
+          s need no engine
+      82      edit): ``status_in: [...]`` (membership) and field equality
+           on any field
+      79 -    (``status: N``, ``uri: /login``, ``method: POST``).        
+      83 +    (``status: N``, ``uri: /login``, ``method: POST``). ``kind`
+         +` is optional — a                                              
+      84 +    kind-less selector matches across kinds (e.g. ``where: {use
+         +r: deploy}`` spans                                             
+      85 +    an ssh login and a sudo command for the same user).        
+      86      """
+      87      kind = selector.get("kind")
+      88      where = selector.get("where", {}) or {}
+
+⏺ Update(detector.py)
+  ⎿  Added 4 lines
+      102              yield e
+      103  
+      104  
+      105 +# Back-compat alias: the primitive was private (``_selected``)
+          + through P2/P3.                                               
+      106 +_selected = select                                            
+      107 +                                                              
+      108 +                                                              
+      109  def _by_actor(events: Iterator[Event]) -> dict[str, list[Event
+           ]]:
+      110      """Group selected events by actor, each list sorted chrono
+           logically."""
+      111      groups: dict[str, list[Event]] = {}
+
+❯ Plan said keep `_selected = select` as an alias for zero breakage. Show me: grep `_selected` across the repo — every internal caller in detector.py and any test. If anything still references it, the alias must stay; if nothing does, drop the alias and say so explicitly rather than leaving it implicit. Don't leave a dangling name either way. 
+
+⏺ Good catch — let me grep _selected across the repo to decide whether the alias
+  is needed or dangling.
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+⏺ Grep result: _selected is referenced only inside detector.py — the three
+  internal callers (lines 125, 145, 175) plus the alias I just added. No test 
+  and no other module references it. So the alias has no external consumer to
+  protect; the right move is to drop it and point the three internal callers at
+  select directly — no dangling name, no implicit alias. Doing that now.
+
+⏺ Update(detector.py)
+  ⎿  User rejected update to detector.py
+
+❯ This diff only deletes the alias — it doesn't repoint the three callers at    
+  lines 125/145/175 that still call `_selected`. As shown, the next `detect()`  
+  raises NameError. Either do both in one edit (delete alias AND rename the     
+  three call sites to `select`), or keep the alias. Don't land a half-edit that 
+  breaks the module. Run pytest right after to prove it.                        
+
+⏺ You're right — deleting the alias alone leaves three live _selected(...) calls
+  and the next detect() would NameError. I'll repoint all three callers to
+  select and drop the alias together. The three call sites:
+
+  - line 125: for e in _selected(events, rule.get("selector", {})):
+  - lines 145 & 175 (identical): for actor, evs in _by_actor(_selected(events, 
+  ...))
+
+  Let me do the rename on the call sites first (both edits), then remove the
+  alias.
+
+⏺ Update(detector.py)
+  ⎿  User rejected update to detector.py
+
+⏺ Update(detector.py)
+  ⎿  User rejected update to detector.py
+
+⏺ Update(detector.py)
+  ⎿  User rejected update to detector.py
+
+❯ Before continuing the build: write the full P4 plan you proposed (the one I   
+  approved) verbatim to `.claude/plans/p4-report.md`. It was only shown in the  
+  UI, never saved — the file is empty. The plan is part of the bridge artifact  
+  and goes into docs/ai-history later. Then resume the build.                   
+
+⏺ I see the conflict: the harness has plan mode active again and restricts edits
+  to the home-dir plan file
+  (/Users/wx0000/.claude/plans/starting-p4-report-breezy-whisper.md) — that file
+  already holds the full approved plan. But your workflow needs it at the
+  project-local bridge path .claude/plans/p4-report.md, which is empty. Writing
+  the planning artifact to a plan file is squarely within plan mode's purpose,
+  so I'll honor your explicit request.
+
+  Let me read the approved plan verbatim from the saved file, then write it to
+  the project-local path.
+
+  Read 1 file (ctrl+o to expand)
+⏺ I have the approved plan verbatim. One note: the detector.py section in the
+  approved plan still says "keep the _selected = select alias," but the grep we
+  just ran resolved that differently — _selected has no external callers (only
+  the 3 internal ones), so per your instruction the alias is dropped and those
+  callers repoint to select. I'll write the plan to the project-local bridge
+  file with that single paragraph updated to the resolved decision (and flag
+  it), keeping everything else verbatim.
+
+⏺ Write(.claude/plans/p4-report.md)
+  ⎿  Wrote 256 lines to .claude/plans/p4-report.md
+       2 # P4 — Report / Actionable Output
+       3 > Build terminal: this is the plan for `.claude/plans/p4-report.
+       4 > renders the existing P3 `Correlation` structure. **No new dete
+         ction, no new correlation.**
+       6 ## Context
+       7 
+         (`detector.py`) andtested (58 passed, 9 skipped). The detection 
+       9 correlation (`correlator.py`) spines are complete: `correlate(fi
+      10 returns 5 severity-sorted `Correlation`s, each with a phase-labe
+         led chronological
+     … +393 lines (ctrl+o to expand)
+
+⏺ Plan saved to .claude/plans/p4-report.md (project-local bridge file), with the
+  detector paragraph updated to the resolved alias-drop decision. Resuming the
+  build.
+
+  detector.py is currently functional but in the half-state I want to clean up:
+  def select + the _selected = select alias + three callers still using
+  _selected. Let me read the current exact state, then repoint all three callers
+  to select first, then drop the alias last — so the module is never broken
+  mid-edit.
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ State confirmed. Repointing the three callers to select first, then dropping
+  the alias — sequential edits leave no broken intermediate.
+
+⏺ Update(detector.py)
+  ⎿  Added 1 line, removed 1 line
+      122      field = rule["field"]
+      123      pattern = rule["_regex"]
+      124      findings = []
+      125 -    for e in _selected(events, rule.get("selector", {})):     
+      125 +    for e in select(events, rule.get("selector", {})):        
+      126          value = e.fields.get(field)
+      127          if value is not None and pattern.search(str(value)):
+      128              findings.append(Finding(
+
+⏺ Update(detector.py)
+  ⎿  Added 2 lines, removed 2 lines
+      142      window = spec["window_seconds"]
+      143      distinct = rule.get("distinct")
+      144      findings = []
+      145 -    for actor, evs in _by_actor(_selected(events, rule.get("se
+          -lector", {}))).items():                                       
+      145 +    for actor, evs in _by_actor(select(events, rule.get("selec
+          +tor", {}))).items():                                          
+      146          for i, start in enumerate(evs):
+      147              in_window = [
+      148                  e for e in evs[i:]
+     ...
+      172      min_failures = spec["min_failures"]
+      173      window = spec["window_seconds"]
+      174      findings = []
+      175 -    for actor, evs in _by_actor(_selected(events, rule.get("se
+          -lector", {}))).items():                                       
+      175 +    for actor, evs in _by_actor(select(events, rule.get("selec
+          +tor", {}))).items():                                          
+      176          for success in (e for e in evs if e.fields.get("status
+           ") == ok_status):
+      177              fails = [
+      178                  e for e in evs
+
+⏺ Update(detector.py)
+  ⎿  Removed 4 lines
+      102              yield e
+      103  
+      104  
+      105 -# Back-compat alias: the primitive was private (``_selected``)
+          - through P2/P3.                                               
+      106 -_selected = select                                            
+      107 -                                                              
+      108 -                                                              
+      105  def _by_actor(events: Iterator[Event]) -> dict[str, list[Event
+           ]]:
+      106      """Group selected events by actor, each list sorted chrono
+           logically."""
+      107      groups: dict[str, list[Event]] = {}
+
+⏺ All three applied. Let me verify _selected is fully gone and run pytest to
+  prove the module isn't broken (per your request).
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+⏺ Bash(.venv/bin/python -m pytest -q 2>&1 | tail -15)
+  ⎿  ..................................sssssssss........................
+        [100%]
+     58 passed, 9 skipped in 0.05s
+
+⏺ detector.py is clean: no _selected references remain, and 58 passed, 9 skipped
+  (refactor broke nothing; the 9 are still the locked E2E). Now building
+  reporter.py — the core of P4.
+
+⏺ Write(reporter.py)
+  ⎿  Wrote 233 lines to reporter.py
+       2 """Varda — actionable report renderer (P4).
+         rouped,esentation: turns the P3 ``Correlation`` objects into a g
+       4 severity-sorted, human-readable report (what / where / when / wh
+       5 incident, plus a per-IP attack story), and renders a visible **"
+         why NOT flagged"**
+       7 section for the benign traps.
+         ident says is read, no new correlation here.** Everything an inc
+       9 straight off the existing ``Correlation`` / ``Finding`` / ``Step
+      10 severity, the ``cross_source`` / ``confirmed_breach`` verdict, a
+         nd the
+     … +274 lines (ctrl+o to expand)
+
+⏺ Now adding the dismissals: block to rules.yaml (sibling of rules:) and
+  enriching the D5 description to carry the legit-admin-vs-insider review nuance
+  into the report's "why" (config-driven, not hardcoded in the reporter).
+
+⏺ Update(rules.yaml)
+  ⎿  Added 39 lines, removed 1 line
+       83    - name: sensitive_file_access
+       84      type: regex
+       85      severity: high
+       86 -    description: "Sudo command touching a password-hash file (
+          -/etc/shadow) — privileged sensitive-file read."               
+       86 +    description: "Sudo read of a password-hash file (/etc/shad
+          +ow) by a named user — flag for review: could be a legitimate a
+          +dmin action or an insider; verify the user."                  
+       87      selector:
+       88        kind: sudo_command
+       89      field: command
+       90      pattern: "(?i)/etc/(shadow|gshadow)"
+       91 +                                                              
+       92 +# --- dismissals: the visible "why NOT flagged" section (P4) -
+          +-----------------                                             
+       93 +# These are NOT detections — they raise no alarm and produce n
+          +o Finding. Each is                                            
+       94 +# a config-driven, evidence-grounded note: the reporter resolv
+          +es `selector` with                                            
+       95 +# the SAME `select` primitive the rules use, renders the match
+          +ed real log line(s)                                           
+       96 +# as evidence, and prints the human `reason`. A dismissal rend
+          +ers ONLY if a real                                            
+       97 +# line matches (skip silently otherwise), and is suppressed if
+          + its actor also                                               
+       98 +# produced a finding — so an actor is never both flagged and d
+          +ismissed.                                                     
+       99 +#                                                             
+      100 +# Schema (per dismissal): label / looks_like / selector / reas
+          +on.                                                           
+      101 +dismissals:                                                   
+      102 +  # F1 — apostrophe in a surname, not SQL injection.          
+      103 +  - label: 192.168.1.14                                       
+      104 +    looks_like: SQL injection (apostrophe in query)           
+      105 +    selector:                                                 
+      106 +      kind: http_request                                      
+      107 +      where:                                                  
+      108 +        ip: 192.168.1.14                                      
+      109 +    reason: "Apostrophe in the surname O'Brien, not injection.
+          + The SQLi rule matches injection structure (UNION SELECT / DRO
+          +P TABLE), not a stray quote."                                 
+      110 +                                                              
+      111 +  # F2 — legitimate key-authenticated admin op. The kind-less 
+          +selector matches                                              
+      112 +  # BOTH the publickey login (actor 192.168.1.100) and the sud
+          +o command (actor                                              
+      113 +  # deploy), because both carry fields.user == "deploy".      
+      114 +  - label: deploy                                             
+      115 +    looks_like: privileged ssh + sudo                         
+      116 +    selector:                                                 
+      117 +      where:                                                  
+      118 +        user: deploy                                          
+      119 +    reason: "Key-authenticated (publickey, not password) admin
+          + session running a known ops command (systemctl restart nginx)
+          + — legitimate, not an intrusion."                             
+      120 +                                                              
+      121 +  # F4 — rate limiting, not brute force.                      
+      122 +  - label: 10.0.0.99                                          
+      123 +    looks_like: brute force (repeated POSTs)                  
+      124 +    selector:                                                 
+      125 +      kind: http_request                                      
+      126 +      where:                                                  
+      127 +        ip: 10.0.0.99                                         
+      128 +    reason: "Repeated POSTs ending in 429 (throttled), not 401
+          +. This is rate limiting, not failed authentication."          
+
+⏺ Now rewire analyze.py to delegate to the reporter (drop the interim dumps,
+  _phase_chain, and TODO(P4)).
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ Rewriting analyze.py — imports first, then main() (replacing the interim dumps
+  + relocated _phase_chain + TODO(P4)).
+
+⏺ Update(analyze.py)
+  ⎿  Added 2 lines, removed 1 line
+       9  import sys
+      10  from pathlib import Path
+      11  
+      12 -from correlator import Step, correlate                         
+      12 +from correlator import correlate                               
+      13  from detector import detect, load_rules
+      14  from parser import Event, ParseStats, iter_events
+      15 +from reporter import load_dismissals, render_report, resolve_di
+         +smissals                                                       
+      16  
+      17  
+      18  def parse_args(argv: list[str] | None = None) -> argparse.Names
+          pace:
+
+❯ After the build is complete (reporter.py, rules.yaml dismissals, analyze delegation, tests, E2E unlocked), run BOTH before any commit and show me the output:                                                                                                                                                                         
+  1. `.venv/bin/python -m pytest -q` — must be 0 skipped (the 9 E2E unlock). If anything fails or is still skipped, stop and tell me.                                                                                                                                                                                                   
+  2. `.venv/bin/python analyze.py sample-logs/webserver.log sample-logs/auth.log` — the eyeball. I'm checking: 10.0.0.50 = CONFIRMED BREACH, 203.0.113.5 = attempted/no breach, the Why line for 203.0.113.5 reads cleanly (two findings — not run together), and [REVIEWED] deploy shows BOTH evidence lines (publickey login + sudo). 
+  Don't commit until both pass and I've seen them.                                                                                                                                                                                                                                                                                      
+
+⏺ Understood — I'll run both commands and show you the output, and hold off
+  committing until you've seen them. Continuing the build: replacing the main()
+  body and removing the relocated _phase_chain.
+
+⏺ Update(analyze.py)
+  ⎿  Added 10 lines, removed 58 lines
+      35      return parser.parse_args(argv)
+      36  
+      37  
+      38 -def _phase_chain(timeline: tuple[Step, ...]) -> str:           
+      39 -    """Compact ordered phase chain for the interim dump: labele
+         -d steps only                                                   
+      40 -    (unlabeled context skipped), consecutive repeats collapsed 
+         -(attempt×8 →                                                   
+      41 -    success×2). The full narrated story is P4."""              
+      42 -    labeled = [s.phase for s in timeline if s.phase is not None
+         -]                                                              
+      43 -    if not labeled:                                            
+      44 -        return "(context only)"                                
+      45 -    runs: list[list] = []                                      
+      46 -    for phase in labeled:                                      
+      47 -        if runs and runs[-1][0] == phase:                      
+      48 -            runs[-1][1] += 1                                   
+      49 -        else:                                                  
+      50 -            runs.append([phase, 1])                            
+      51 -    return " → ".join(p if n == 1 else f"{p}×{n}" for p, n in r
+         -uns)                                                           
+      52 -                                                               
+      53 -                                                               
+      38  def main(argv: list[str] | None = None) -> int:
+      39      args = parse_args(argv)
+      40  
+     ...
+       46          all_events.extend(iter_events(path, stats))
+       47          summaries.append((path.name, stats))
+       48  
+       65 -    name_w = max((len(name) for name, _ in summaries), default
+          -=0)                                                           
+       66 -    for name, stats in summaries:                             
+       67 -        label = f"{name}:".ljust(name_w + 1)                  
+       68 -        unit = "line" if stats.skipped == 1 else "lines"      
+       69 -        print(f"{label} {stats.parsed} events parsed, {stats.s
+          -kipped} {unit} skipped")                                      
+       70 -                                                              
+       49      # P2 — detection. Rules (thresholds/patterns/severities) c
+           ome from --config.
+       72 -    # This is a terse interim dump (rule · severity · actor · 
+          -evidence line);                                               
+       73 -    # the grouped, severity-sorted, actionable report is P4.  
+       50      rules = load_rules(args.config)
+       51      findings = detect(all_events, rules)
+       76 -    print()                                                   
+       77 -    if not findings:                                          
+       78 -        print("no findings")                                  
+       79 -    else:                                                     
+       80 -        n = len(findings)                                     
+       81 -        print(f"{n} finding{'' if n == 1 else 's'} (interim — 
+          -full report is P4):")                                         
+       82 -        for f in findings:                                    
+       83 -            ev = f.events[0]                                  
+       84 -            print(                                            
+       85 -                f"  [{f.severity:<6}] {f.rule:<25} {f.actor:<1
+          -5} "                                                          
+       86 -                f"{ev.source_file}:{ev.line_no}"              
+       87 -            )                                                 
+       52  
+       53      # P3 — correlation. Join findings across files by actor (s
+           ource IP, or
+       54      # username for sudo) into one attack story each, pulling i
+           n ssh context.
+       91 -    # Terse interim dump (one line per correlation); the group
+          -ed, narrated,                                                 
+       92 -    # "why NOT flagged" report is P4.                         
+       55      correlations = correlate(findings, all_events)
+       94 -    print()                                                   
+       95 -    if not correlations:                                      
+       96 -        print("no correlations")                              
+       97 -    else:                                                     
+       98 -        n = len(correlations)                                 
+       99 -        print(f"{n} correlation{'' if n == 1 else 's'} (interi
+          -m — full report is P4):")                                     
+      100 -        for c in correlations:                                
+      101 -            flags = "/".join(                                 
+      102 -                name for name, on in (                        
+      103 -                    ("cross", c.cross_source), ("breach", c.co
+          -nfirmed_breach)                                               
+      104 -                ) if on                                       
+      105 -            ) or "-"                                          
+      106 -            span = f"{c.start:%H:%M:%S}–{c.end:%H:%M:%S}"     
+      107 -            nf = len(c.findings)                              
+      108 -            print(                                            
+      109 -                f"  [{c.severity:<6}] {c.actor:<15} {flags:<12
+          -} "                                                           
+      110 -                f"{nf} finding{'' if nf == 1 else 's'}  {span}
+          -  {_phase_chain(c.timeline)}"                                 
+      111 -            )                                                 
+       56  
+      113 -    # TODO(P4 — report): emit grouped, severity-sorted, action
+          -able output                                                   
+      114 -    #                    (incl. the visible "why NOT flagged" 
+          -dismissals).                                                  
+       57 +    # P4 — report. Resolve the config-driven "why NOT flagged"
+          + dismissals                                                   
+       58 +    # (evidence-grounded; suppressed for any actor that produc
+          +ed a finding), then                                           
+       59 +    # render the grouped, severity-sorted, actionable report. 
+       60 +    dismissals = resolve_dismissals(                          
+       61 +        all_events, load_dismissals(args.config), {f.actor for
+          + f in findings}                                               
+       62 +    )                                                         
+       63 +    sources = [name for name, _ in summaries]                 
+       64 +    parsed = sum(stats.parsed for _, stats in summaries)      
+       65 +    skipped = sum(stats.skipped for _, stats in summaries)    
+       66 +    print(render_report(correlations, dismissals, sources, par
+          +sed, skipped))                                                
+       67      return 0
+       68  
+       69  
+
+⏺ Now the two test files: tests/test_reporter.py (new) and unlocking +
+  tightening tests/test_end_to_end.py.
+⏺ Write(tests/test_reporter.py)
+  ⎿  Wrote 147 lines to tests/test_reporter.py
+         o invented data),sts — table-driven, over the REAL logs/rules (n
+         s -> correlations._correlator.py fixture chain events -> finding
+       4 Coverage:
+       5   - resolve_dismissals grounds F1/F2/F4 in real log lines (F2 = 
+       6   - negative: a dismissal whose selector matches nothing is OMIT
+       7   - consistency guard + weakness-#2 seam lock (192.168.1.14 / 10
+         .0.0.88).
+         113.5 (D2).: CONFIRMED BREACH for 10.0.0.50 (D1), NOT for 203.0.
+         eauth] close).ep renders "(context)" with no phase word (the [pr
+      10   - determinism: render twice == identical.
+     … +170 lines (ctrl+o to expand)
+
+❯ pytest -q 
+
+⏺ Finishing the E2E unlock+tighten first (so pytest is meaningful — otherwise
+  it's still 9 skipped), then I'll run pytest -q.
+
+⏺ Write(tests/test_end_to_end.py)
+  ⎿  Added 41 lines, removed 24 lines
+       2  
+       3  Runs the full CLI pipeline over the real sample logs and assert
+          s the COMPLETE
+       4  expected outcome in one place: every true-positive incident is 
+          reported, every
+       5 -benign case is explicitly NOT alarmed, and the malformed line i
+         -s counted rather                                               
+       6 -than fatal.                                                    
+       5 +benign case is explicitly NOT alarmed (it appears under the rev
+         +iewed section and                                              
+       6 +never as a finding), and the malformed line is counted rather t
+         +han fatal.                                                     
+       7  
+       8 -This is a black-box test: it asserts on the report the tool emi
+         -ts, not on internal                                            
+       9 -function shapes, so it stays valid as the internals evolve thro
+         -ugh P1-P4.                                                     
+       8 +Black-box: it asserts on the report the tool emits, split into 
+         +an incidents                                                   
+       9 +region and a reviewed region by ``reporter.REVIEWED_HEADER`` — 
+         +an IMPORTED                                                    
+      10 +constant, so the split point can never silently desync from the
+         + rendered header.                                              
+      11  
+      11 -NOTE: skipped until P4 (when the reporter emits the textual rep
+         -ort). Remove the                                               
+      12 -skip marker once `analyze.main` prints findings — at that point
+         - this becomes the                                              
+      13 -final gate to run before submit. Keeping it skipped now respect
+         -s the                                                          
+      14 -"never commit failing tests" rule while still committing the ta
+         -rget contract.                                                 
+      12 +Actors are matched by EXACT token equality against the ``[TAG] 
+         +<actor> — …``                                                  
+      13 +header grammar, never by substring. A bare ``ip in report`` wou
+         +ld false-pass on                                               
+      14 +substrings (e.g. ``192.168.1.10`` ⊂ ``192.168.1.100``, which th
+         +e deploy dismissal                                             
+      15 +prints); exact set membership on the header token removes that 
+         +hazard.                                                        
+      16  """
+      17  from __future__ import annotations
+      18  
+      19  import pytest
+      20  
+      21  import analyze
+      22 +from reporter import REVIEWED_HEADER                           
+      23  
+      22 -pytestmark = pytest.mark.skip(                                 
+      23 -    reason="E2E gate — enable at P4 when the reporter emits the
+         - report"                                                       
+      24 -)                                                              
+      25 -                                                               
+      24  SAMPLE = ["sample-logs/webserver.log", "sample-logs/auth.log"]
+      25  
+      28 -# Ground truth (Golden Dataset). Each true positive must surfac
+         -e in the report.                                               
+      26 +# Ground truth (Golden Dataset). Each true positive must be a f
+         +lagged incident.                                               
+      27  MUST_DETECT = [
+      28      ("D1", "10.0.0.50"),    # brute force /login, correlated ss
+          h failed -> accepted
+      29      ("D2", "203.0.113.5"),  # path traversal + ssh user enumera
+          tion
+     ...
+      32      ("D5", "johndoe"),      # sudo cat /etc/shadow
+      33  ]
+      34  
+      37 -# Each benign case must appear ONLY as a documented non-alarm, 
+         -never as a finding.                                            
+      35 +# Each benign case must appear ONLY under the reviewed section,
+         + never as a finding.                                           
+      36  MUST_NOT_ALARM = [
+      37      ("F1", "192.168.1.14"),  # O'Brien apostrophe, not SQLi
+      38      ("F2", "deploy"),        # legitimate key-auth admin op
+      39      ("F4", "10.0.0.99"),     # 429 throttle, not 401 brute forc
+          e
+      40  ]
+      41  
+      42 +_INCIDENT_TAGS = ("[HIGH]", "[MEDIUM]", "[LOW]")               
+      43  
+      45 -def _run(capsys) -> str:                                       
+      44 +                                                               
+      45 +def _actor_of(header_line: str) -> str:                        
+      46 +    """Header grammar is ``[TAG] <actor> — <text>`` → the token
+         + after the tag."""                                             
+      47 +    return header_line.split(maxsplit=2)[1]                    
+      48 +                                                               
+      49 +                                                               
+      50 +def _regions(capsys) -> tuple[str, set[str], set[str]]:        
+      51      rc = analyze.main(SAMPLE)
+      52      assert rc == 0, "CLI must exit 0 on valid input"
+      48 -    return capsys.readouterr().out                             
+      53 +    report = capsys.readouterr().out                           
+      54  
+      55 +    incidents_text, sep, reviewed_text = report.partition(REVIE
+         +WED_HEADER)                                                    
+      56 +    assert sep, "report must contain the reviewed-section senti
+         +nel"                                                           
+      57  
+      58 +    incident_actors = {                                        
+      59 +        _actor_of(l) for l in incidents_text.splitlines()      
+      60 +        if l.startswith(_INCIDENT_TAGS)                        
+      61 +    }                                                          
+      62 +    reviewed_actors = {                                        
+      63 +        _actor_of(l) for l in reviewed_text.splitlines()       
+      64 +        if l.startswith("[REVIEWED]")                          
+      65 +    }                                                          
+      66 +    return report, incident_actors, reviewed_actors            
+      67 +                                                               
+      68 +                                                               
+      69  @pytest.mark.parametrize("case_id, source", MUST_DETECT)
+      70  def test_true_positive_is_reported(case_id, source, capsys):
+      53 -    report = _run(capsys)                                      
+      54 -    assert source in report, f"{case_id}: expected {source} to 
+         -be flagged"                                                    
+      71 +    _, incident_actors, _ = _regions(capsys)                   
+      72 +    assert source in incident_actors, f"{case_id}: {source} mus
+         +t be a flagged incident"                                       
+      73  
+      74  
+      75  @pytest.mark.parametrize("case_id, source", MUST_NOT_ALARM)
+      76  def test_benign_case_is_not_alarmed(case_id, source, capsys):
+      59 -    report = _run(capsys)                                      
+      60 -    # Finalize at P4: tighten this to assert the source appears
+         - under the                                                     
+      61 -    # "not flagged / reviewed" section header and NOT under a H
+         -IGH/MEDIUM finding.                                            
+      62 -    assert source in report, f"{case_id}: expected {source} in 
+         -the reviewed/benign section"                                   
+      77 +    _, incident_actors, reviewed_actors = _regions(capsys)     
+      78 +    assert source in reviewed_actors, f"{case_id}: {source} mus
+         +t be under the reviewed section"                               
+      79 +    assert source not in incident_actors, f"{case_id}: {source}
+         + must NOT be flagged as an incident"                           
+      80  
+      81  
+      82  def test_malformed_line_is_counted_not_fatal(capsys):
+      66 -    report = _run(capsys).lower()                              
+      67 -    assert "malformed" in report or "skipped" in report, "malfo
+         -rmed line must be counted, not silent"                         
+      83 +    report, _, _ = _regions(capsys)                            
+      84 +    assert "skipped" in report.lower(), "malformed line must be
+         + counted, not silent"                                          
+
+⏺ Build complete. Running pytest -q (must be 0 skipped) and the analyze.py
+  eyeball:
+
+⏺ Bash(.venv/bin/python -m pytest -q 2>&1 | tail -20)
+  ⎿  ......................................................................
+     .. [ 93%]
+     .....
+     … +2 lines (ctrl+o to expand)
+
+⏺ 77 passed, 0 skipped — the 9 E2E tests unlocked and pass, plus 10 new reporter
+  tests. Now the eyeball run:
+
+⏺ Bash(.venv/bin/python analyze.py sample-logs/webserver.log
+      sample-logs/auth.log)
+  ⎿  === VARDA SECURITY ANALYSIS ===
+     Sources: webserver.log, auth.log
+     Parsed: 44 events  |  Skipped (malformed): 1
+     … +77 lines (ctrl+o to expand)
+
+⏺ Both pass. Here's how the run maps to your four eyeball checks:
+
+  ┌──────────────────────────┬──────────────────────────────────────────────┐
+  │        Your check        │                    Result                    │
+  ├──────────────────────────┼──────────────────────────────────────────────┤
+  │ 10.0.0.50 = CONFIRMED    │ ✓ [HIGH] 10.0.0.50 — CONFIRMED BREACH        │
+  │ BREACH                   │ (cross-source: auth.log + webserver.log)     │
+  ├──────────────────────────┼──────────────────────────────────────────────┤
+  │ 203.0.113.5 =            │ ✓ [HIGH] 203.0.113.5 — attempted, no breach  │
+  │ attempted/no breach      │ (cross-source: …)                            │
+  ├──────────────────────────┼──────────────────────────────────────────────┤
+  │ 203.0.113.5 Why reads    │ ✓ two clean sentences: "…access probing.     │
+  │ cleanly, two findings    │ Directory-traversal sequence … URI." then    │
+  │ not run together         │ the flag-derived clause                      │
+  ├──────────────────────────┼──────────────────────────────────────────────┤
+  │ [REVIEWED] deploy shows  │ ✓ auth.log:10 Accepted publickey for deploy  │
+  │ BOTH evidence lines      │ and auth.log:11 sudo COMMAND=/bin/systemctl  │
+  │                          │ restart nginx                                │
+  └──────────────────────────┴──────────────────────────────────────────────┘
+
+  Tests: 77 passed, 0 skipped — the 9 E2E unlocked and pass, plus 10 new
+  reporter tests. (Other things that came out right: the [preauth] close renders
+  (context) with no phase word; johndoe's Why carries the
+  legit-admin-vs-insider nuance; 10.0.0.99 shows all 5 POSTs ending in 429;
+  Skipped (malformed): 1.)
+
+  One honest cosmetic flag (you didn't ask, but you're reviewing closely): the
+  multi-finding What: line — not the Why — joins the two descriptions with ; ,
+  and since each description ends in a period you get a slightly awkward
+  …probing.; path_traversal — …. The Why: line you asked about is clean; this is
+  only the What: line. I can fix it in ~2 lines by putting each rule — 
+  description on its own indented line under What:. Want that polish, or leave
+  it?
+
+  I have not committed — per your instruction, I'm holding until you've seen
+  this. Still pending before commit: tick P4 boxes in PROGRESS.md, update
+  CLAUDE.md Current Status + Session Log, then commit in logical steps and
+  handle the transcript (/export → docs/ai-history/2026-05-31-p4-build.txt,
+  committed with the code). Say the word and I'll proceed.
+
+✻ Brewed for 9m 54s
+
+❯ Fix the What: cosmetic — one rule — description per indented line, no         
+  semicolon join. Re-run pytest (still 0 skipped) and the CLI eyeball to        
+  confirm nothing shifted, then proceed to: tick P4 in PROGRESS.md, update      
+  CLAUDE.md (Current Status + Session Log), commit in logical steps             
+  (feat(report)/test(report)/feat(cli)/docs(p4)). Then /export                  
+  docs/ai-history/2026-05-31-p4-build.txt and commit the transcript WITH the    
+  code — don't leave it untracked like P3.                                      
+
+⏺ On it. Fixing the What: cosmetic — one rule — description per indented line,
+  no semicolon join.
+
+⏺ Update(reporter.py)
+  ⎿  Added 5 lines, removed 3 lines
+      145      return f"{head} (cross-source: {' + '.join(c.sources)})"
+      146  
+      147  
+      148 -def _what(c: Correlation) -> str:                             
+      149 -    """The 'what' — distinct rule names + their config descrip
+          -tions, in order."""                                           
+      148 +def _what_items(c: Correlation) -> list[str]:                 
+      149 +    """The 'what' — distinct ``rule — description`` items, in 
+          +finding order.                                                
+      150 +    One per line in the report (no semicolon join), so multi-f
+          +inding incidents                                              
+      151 +    stay readable."""                                         
+      152      seen: list[tuple[str, str]] = []
+      153      for f in c.findings:
+      154          if all(name != f.rule for name, _ in seen):
+      155              seen.append((f.rule, f.description))
+      154 -    return "; ".join(f"{name} — {desc}" for name, desc in seen
+          -)                                                             
+      156 +    return [f"{name} — {desc}" for name, desc in seen]        
+      157  
+      158  
+      159  def _why(c: Correlation) -> str:
+
+⏺ Update(reporter.py)
+  ⎿  Added 3 lines, removed 1 line
+      181  
+      182  def _incident_block(c: Correlation) -> list[str]:
+      183      out = [f"[{c.severity.upper()}] {c.actor} — {_verdict(c)}"
+           ]
+      184 -    out.append(f"  What:  {_what(c)}")                        
+      184 +    items = _what_items(c)                                    
+      185 +    out.append(f"  What:  {items[0]}")                        
+      186 +    out.extend(f"         {item}" for item in items[1:])  # al
+          +ign under "What:  "                                           
+      187      out.append(f"  When:  {c.start:%H:%M:%S} – {c.end:%H:%M:%S
+           }")
+      188      out.append(f"  Story: {_phase_chain(c.timeline)}")
+      189      out.extend(_step_line(s) for s in c.timeline)
+
+⏺ Re-running pytest (must stay 0 skipped) and the CLI eyeball to confirm nothing
+  shifted:
+
+⏺ Bash(.venv/bin/python -m pytest -q 2>&1 | tail -5)
+  ⎿  ......................................................................
+     .. [ 93%]
+     .....
+     … +2 lines (ctrl+o to expand)
+
+⏺ Still 77 passed, 0 skipped. Now the CLI eyeball — focusing on the
+  multi-finding incident (203.0.113.5) where the What: change matters:
+
+⏺ Bash(.venv/bin/python analyze.py sample-logs/webserver.log
+      sample-logs/auth.log | sed -n '/203.0.113.5/,/^$/p')
+  ⎿  [HIGH] 203.0.113.5 — attempted, no breach (cross-source: auth.log + we
+     bserver.log)
+       What:  repeated_forbidden_access — Multiple 403 Forbidden responses
+     … +16 lines (ctrl+o to expand)
+
+⏺ What: is clean now — one rule — description per indented line, aligned, no
+  semicolon. Nothing else shifted.
+
+  Now the doc updates. First, ticking P4 in PROGRESS.md:
+
+⏺ Update(PROGRESS.md)
+  ⎿  Added 4 lines, removed 4 lines
+      53  - [x] "Attack story" per IP (recon → attempt → success → latera
+          l), in chronological order
+      54  
+      55  ### P4 — Report / actionable output
+      56 -- [ ] Grouped by IP/incident, sorted by severity               
+      57 -- [ ] Each finding: what · where · when · why (rule + evidence 
+         -line) · severity                                               
+      58 -- [ ] **F2** — "why NOT flagged" visible for deploy (legit admi
+         -n) and O'Brien                                                 
+      59 -- [ ] Output reads cleanly without going back to raw logs      
+      56 +- [x] Grouped by IP/incident, sorted by severity               
+      57 +- [x] Each finding: what · where · when · why (rule + evidence 
+         +line) · severity                                               
+      58 +- [x] **F2** — "why NOT flagged" visible for deploy (legit admi
+         +n) and O'Brien                                                 
+      59 +- [x] Output reads cleanly without going back to raw logs      
+      60  
+      61  ### P5 — README + ARCHITECTURE + scaling
+      62  - [ ] How to run (exact command)
+
+⏺ Now updating CLAUDE.md — Current Status + a new Session Log entry. Let me read
+  the exact current text of those sections.
+
+  Searched for 1 pattern, read 1 file (ctrl+o to expand)
+
+⏺ Update(CLAUDE.md)  ⎿  Added 3 lines, removed 3 lines
+      138  
+      139  > Living section — update at the end of every session.
+      140  
+      141 -- **Phase:** P3 done — next P4 report / actionable output.    
+      142 -- **Next concrete task:** P4 report — render the P3 `Correlati
+          -on` structure into a grouped, severity-sorted, actionable repo
+          -rt (what / where / when / why / severity per finding, per-IP a
+          -ttack story). Add the **visible "why NOT flagged" section** (F
+          -2 deploy = publickey + `systemctl restart nginx`; F1 O'Brien a
+          -postrophe) — documented dismissal, not silent omission. The co
+          -rrelation spine already exists: `correlator.correlate(findings
+          -, events)` returns 5 severity-sorted `Correlation`s with phase
+          --labeled timelines, `cross_source` / `confirmed_breach` flags,
+          - and `sources`. P4 is pure presentation — no new detection.   
+      143 -- **Golden Dataset coverage:** Parsing ☑ (A1–A7, B1–B7, F3 ski
+          -pped+counted). Detection D1–D5 ☑ · F1/F2/F4 ☑ (P2). **Correlat
+          -ion (P3):** D1 cross-file confirmed breach ☑ (web brute force 
+          -+ ssh failed→accepted, 10.0.0.50) · D2 cross-file recon, NOT b
+          -reach ☑ (web traversal + ssh enumeration, 203.0.113.5) · singl
+          -e-source actors intact ☑ (10.0.0.88, 172.16.0.20, johndoe) · a
+          -ttack story phase-labeled + chronological ☑ · `confirmed_breac
+          -h` separates D1 from D2 ☑ · 192.168.1.100 publickey login does
+          - NOT flag a breach (not anchored) ☑ · tz-comparability regress
+          -ion-locked ☑. Interim CLI = 7 findings + 5 correlations; silen
+          -t on every benign actor. E2E gate still skipped until P4.     
+      141 +- **Phase:** P4 done — next P5 README / ARCHITECTURE / scaling
+          +.                                                             
+      142 +- **Next concrete task:** P5 — README: How-to-run (exact comma
+          +nd), design decisions + trade-offs, ARCHITECTURE (components, 
+          +data flow, `rules.yaml` schema incl. the new `dismissals:` blo
+          +ck, known limitations), and the Future-work/scaling section (s
+          +treaming ingestion, time windows, dedup, alerting — prose; plu
+          +s the deferred deeper-grounding item: rule-level dismissal lin
+          +kage, JSON output). The pipeline is complete end-to-end: `anal
+          +yze.py` → parse → detect → correlate → `reporter.render_report
+          +` emits the full text report. P5 is documentation only — no co
+          +de changes to the engine.                                     
+      143 +- **Golden Dataset coverage:** Parsing ☑ (A1–A7, B1–B7, F3 ski
+          +pped+counted). Detection D1–D5 ☑ · F1/F2/F4 ☑ (P2). Correlatio
+          +n (P3): D1 confirmed breach ☑ · D2 recon-not-breach ☑ · single
+          +-source intact ☑ · benign actors un-anchored ☑. **Report (P4):
+          +** grouped + severity-sorted ☑ · what/where/when/why/severity 
+          +per incident ☑ · per-IP phase-labeled attack story with `(cont
+          +ext)` for unlabeled steps ☑ · verdict CONFIRMED BREACH (D1) vs
+          + attempted/no-breach (D2) ☑ · **visible "why NOT flagged" sect
+          +ion** ☑ — F1 O'Brien, F2 deploy (both publickey + sudo lines),
+          + F4 10.0.0.99 (429) rendered as config-driven, evidence-ground
+          +ed dismissals · consistency guard (flagged ⇒ never dismissed) 
+          +☑ · **E2E gate UNLOCKED** — full suite now **77 passed, 0 skip
+          +ped** (9 E2E + 10 new reporter tests).                        
+      144  - **Blockers:** none.
+      145  
+      146  ## Session Log
+
+⏺ Now the new Session Log entry (newest on top, above the P3 entry):
+
+⏺ Update(CLAUDE.md)
+  ⎿  Added 15 lines
+      147  
+      148  > Append one entry per session, newest on top.
+      149  
+      150 +### 2026-05-31 — P4 report / actionable output                
+      151 +- **Phase / task:** P4 — render the P3 `Correlation` structure
+          + into a grouped, severity-sorted, actionable report + the visi
+          +ble "why NOT flagged" section. Pure presentation; no new detec
+          +tion or correlation.                                          
+      152 +- **What changed:** New `reporter.py`: frozen `ResolvedDismiss
+          +al` (label / looks_like / reason / evidence events) + `REVIEWE
+          +D_HEADER` sentinel constant; `load_dismissals` (fail-loud vali
+          +dation mirroring `load_rules` — label/looks_like/selector/reas
+          +on required); `resolve_dismissals` (runs each single `selector
+          +` via `detector.select`, **skips silently** when nothing match
+          +es, suppresses any dismissal whose evidence actor also produce
+          +d a finding); `render_report` + helpers (`_verdict` from the t
+          +wo existing flags, `_what_items` one-rule-per-line, `_why`, `_
+          +phase_chain` relocated from `analyze.py`, `_step_line` with `(
+          +context)` for unlabeled steps, `_event_summary`). Promoted `de
+          +tector._selected` → public **`select`** (dropped the alias — g
+          +rep proved no external caller; repointed the 3 internal caller
+          +s). Added the `dismissals:` block to `rules.yaml` (F1/F2/F4; F
+          +2 uses a **kind-less** selector `where:{user:deploy}` to groun
+          +d both the publickey login and the sudo line) and enriched the
+          + D5 description to carry the legit-admin-vs-insider review nua
+          +nce into the report. Rewired `analyze.py main()` to delegate t
+          +o `render_report` (dropped the interim dumps + `TODO(P4)`).   
+      153 +- **Golden coverage delta:** **E2E gate unlocked** (`tests/tes
+          +t_end_to_end.py`: removed the skip; section-aware split on the
+          + imported `REVIEWED_HEADER`, **exact-equality** actor matching
+          + against the `[TAG] actor — …` header grammar, never substring
+          +). New `tests/test_reporter.py` (10 tests): the 3 dismissals g
+          +rounded in real lines (F2 = both deploy lines, F4 = 429 not 40
+          +1), negative (unmatched selector omitted), consistency guard +
+          + **weakness-#2 seam lock** (O'Brien resolves as a dismissal to
+          +day; pinned with a comment that widening the SQLi rule would f
+          +lip it out of REVIEWED), verdict D1-breach-vs-D2-attempted, `(
+          +context)` step carries no phase word, render determinism.     
+      154 +- **Decisions / trade-offs:**                                 
+      155 +  - **Dismissals are config-driven + evidence-grounded (Option
+          + 1), not hardcoded.** Schema is minimal (`label/looks_like/sel
+          +ector/reason`), reuses the `select` primitive only — no thresh
+          +olds/sequence/correlation, never a Finding, never an alarm. Re
+          +jected: hardcoding (violates "configurable, not hardcoded"; li
+          +es for absent actors) and "derive purely from rules" (**fails 
+          +F4** — 10.0.0.99 POSTs to `/api/users`, so no rule selector ev
+          +en selects it).                                               
+      156 +  - **Promote, don't reach-through.** `_selected` → public `se
+          +lect` makes the shared selector a named seam used by both rule
+          +s and dismissals; alias dropped because grep showed zero exter
+          +nal callers (no dangling name).                               
+      157 +  - **Verdict is a pure function of two existing flags** (`con
+          +firmed_breach`/`cross_source`); titles/why come from `Finding.
+          +description` (config) — no per-incident judgment in the report
+          +er.                                                           
+      158 +  - **Exact-equality actor matching in the E2E** closes a live
+          + substring hazard (`192.168.1.10` ⊂ `192.168.1.100`, which the
+          + deploy dismissal prints).                                    
+      159 +- **Tests:** `.venv/bin/python -m pytest -q` → **77 passed, 0 
+          +skipped** (was 58 passed, 9 skipped). 9 E2E unlocked + 10 new 
+          +reporter + 58 P0–P3.                                          
+      160 +- **Interim run:** `analyze.py` on the sample logs → full repo
+          +rt: 5 incidents (10.0.0.50 CONFIRMED BREACH · 203.0.113.5 atte
+          +mpted/no-breach · 10.0.0.88 · johndoe · 172.16.0.20 MEDIUM) + 
+          +3 reviewed dismissals (O'Brien / deploy / 10.0.0.99); `Parsed:
+          + 44 events | Skipped (malformed): 1`.                         
+      161 +- **Transcript exported to `docs/ai-history/`:** ☐ (user-contr
+          +olled `/export` → `2026-05-31-p4-build.txt`).                 
+      162 +- **Plan archived to `docs/ai-history/`:** plan saved to `.cla
+          +ude/plans/p4-report.md` (bridge artifact); archive copy ☐.    
+      163 +- **Commit:** `refactor(detect):`, `feat(report):`, `feat(cli)
+          +:`, `test(report):`, `docs(p4):`.                             
+      164 +                                                              
+      165  ### 2026-05-31 — P3 correlation
+      166  - **Phase / task:** P3 — cross-file correlation by actor + per
+           -IP attack story (correlation only; the rendered report is P4)
+           .
+      167  - **What changed:** New `correlator.py`: frozen `Step` (phase 
+           | event | rules) + frozen `Correlation` (actor, severity, cros
+           s_source, confirmed_breach, sources, findings, timeline, start
+           , end); `phase_of(event, rules)` (deterministic kind+fields cl
+           assifier: ssh_success→success, ssh_fail invalid→recon / valid→
+           attempt, sudo→lateral, ssh_close→None, http via brute-force st
+           atus-split / `RULE_PHASE`); `correlate(findings, events)` anch
+           ored on findings — groups by actor, indexes ssh context by act
+           or, builds an evidence→rules index, merges evidence ∪ ssh-cont
+           ext deduped by `(source_file, line_no)`, time-sorts `(timestam
+           p, source_file, line_no)`, derives flags, returns sorted `(-se
+           verity, start, actor)`. Wired `analyze.py`: `correlate(...)` +
+            interim per-correlation dump (`_phase_chain` collapses runs, 
+           skips unlabeled context); dropped `TODO(P3)`, kept `TODO(P4)`.
+            New `tests/test_correlator.py` (18 cases).
+
+⏺ Docs updated. Now committing in logical steps. Let me check the working tree
+  state first.
+
+⏺ Bash(git status --short && echo "---BRANCH---" && git branch --show-current)
+  ⎿   M CLAUDE.md
+      M PROGRESS.md
+      M analyze.py
+     … +9 lines (ctrl+o to expand)
+
+⏺ Working tree looks right: reporter.py + tests/test_reporter.py new;
+  detector.py/rules.yaml/analyze.py/tests/test_end_to_end.py/docs modified; the
+  two P3 transcripts still untracked (the ones not to leave dangling).
+  .claude/plans/p4-report.md is correctly absent (.claude/ is gitignored). On
+  main — consistent with the whole P0–P3 history, so I'll keep the linear story
+  there.
+
+  Committing in logical steps (code + tests + the P3 transcripts), holding
+  docs(p4) for the transcript:
+
+⏺ Bash(cd /Users/wx0000/AIAIAI/Claude/Varda
+      set -e…)
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ Two changes before you commit:                                                
+  1. Drop the `Co-Authored-By: Claude` trailer from every commit. The AI        
+  collaboration is already explicit in the submission (the transcripts in       
+  docs/ai-history are part of the deliverable) — a per-commit trailer is        
+  redundant and I don't want it in the git history. Plain conventional messages 
+  only.                                                                         
+  2. Don't batch all five commits in one `set -e` run. Do them one at a time so 
+  I can see each lands clean. After the batch, show `git status --short` (must  
+  be clean) and `git log --oneline -7`.                                         
+  Keep the commit grouping as planned                                           
+  (refactor/feat-report/feat-cli/test-report/docs-p3-transcripts).              
+
+⏺ Understood — dropping the Co-Authored-By trailer entirely (your reasoning
+  holds: the transcripts in docs/ai-history already make the collaboration
+  explicit), and doing them one at a time so you see each land. Same grouping.
+
+  Commit 1 of 5 — refactor(detect):
+
+⏺ Bash(cd /Users/wx0000/AIAIAI/Claude/Varda
+      git add detector.py…)
+  ⎿  aa015a4 refactor(detect): promote _selected to public select for share
+     d reuse
+
+⏺ Commit 2 of 5 — feat(report) (reporter.py + rules.yaml dismissals):
+
+⏺ Bash(cd /Users/wx0000/AIAIAI/Claude/Varda
+      git add reporter.py rules.yaml…)
+  ⎿  6b2387a feat(report): grouped, severity-sorted report + config-driven
+     grounded dismissals
+
+⏺ Commit 3 of 5 — feat(cli) (analyze.py delegation):
+
+⏺ Bash(cd /Users/wx0000/AIAIAI/Claude/Varda
+      git add analyze.py…)
+  ⎿  18c850f feat(cli): delegate analyze.main to the reporter
+
+⏺ Commit 4 of 5 — test(report) (unlock E2E + new reporter tests):
+
+⏺ Bash(cd /Users/wx0000/AIAIAI/Claude/Varda
+      git add tests/test_reporter.py tests/test_end_to_end.py…)
+  ⎿  444abe1 test(report): unlock E2E gate at 0 skipped + reporter unit tes
+     ts
+
+⏺ Commit 5 of 5 — docs(ai-history) (track the dangling P3 transcripts):
+
+⏺ Bash(cd /Users/wx0000/AIAIAI/Claude/Varda
+      git add docs/ai-history/2026-05-31-p3-build.txt
+      docs/ai-history/2026-05-31-p3-planning.txt…)
+  ⎿  003a2aa docs(ai-history): add P3 build + planning transcripts
+
+⏺ All 5 landed clean. Status + log:
+
+⏺ Bash(cd /Users/wx0000/AIAIAI/Claude/Varda
+      echo "=== git status --short ===" && git status --short…)
+  ⎿  === git status --short ===
+      M CLAUDE.md
+      M PROGRESS.md
+     … +11 lines (ctrl+o to expand)
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ continue                                                                      
+
+⏺ The 5 commits are in. The only remaining uncommitted changes are CLAUDE.md +
+  PROGRESS.md — I deliberately held those for the docs(p4) commit so I can
+  bundle the P4 transcript with them ("commit the transcript WITH the code").
+
+  Let me check whether the P4 transcript exists yet:
+
+  Listed 1 directory (ctrl+o to expand)
+
+⏺ The P4 transcript (2026-05-31-p4-build.txt) doesn't exist yet, and I can't
+  create it: /export is a Claude Code CLI command, not something I have a tool
+  for. (Ignoring the stray "plan mode" system notice — every edit, commit, and
+  bash run this session has gone through, so it's stale; the build is done and
+  committed.)
+
+  Here's where things stand and the one thing I need from you:
+
+  Done — 5 commits on main:
+  003a2aa docs(ai-history): add P3 build + planning transcripts
+  444abe1 test(report): unlock E2E gate at 0 skipped + reporter unit tests
+  18c850f feat(cli): delegate analyze.main to the reporter
+  6b2387a feat(report): grouped, severity-sorted report + config-driven grounded
+  dismissals
+  aa015a4 refactor(detect): promote _selected to public select for shared reuse
+
+  Held back on purpose: CLAUDE.md + PROGRESS.md are still modified — I'm
+  bundling them into the final docs(p4) commit together with the P4 transcript,
+  so the transcript lands tracked with the code rather than dangling like P3
+  did.
+
+  Your step — run this in the prompt:
+  /export docs/ai-history/2026-05-31-p4-build.txt
+
+  As soon as that file exists, I'll make the final commit:
+  - docs(p4): tick P4 boxes; update Current Status + Session Log — staging
+  CLAUDE.md, PROGRESS.md, and docs/ai-history/2026-05-31-p4-build.txt together.
+
+  Then git status will be clean and P4 is fully closed. Want me to also archive
+  the P4 plan (.claude/plans/p4-report.md, currently gitignored) into
+  docs/ai-history/p4-report.md in that same commit, matching the p1-parsers.md /
+  p2-detection.md pattern?
+✻ Cooked for 42s
