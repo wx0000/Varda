@@ -222,8 +222,12 @@ def iter_events(path: Path, stats: ParseStats) -> Iterator[Event]:
     counted in `stats.skipped` and skipped — never raised (F3). Blank lines are
     ignored and NOT counted (skipped means "malformed", the number worth
     surfacing). Counts are correct once the generator is fully consumed.
+
+    Decoding is tolerant (``errors="replace"``): a stray non-UTF-8 byte yields a
+    replacement char rather than aborting the run — consistent with "malformed
+    lines counted, never fatal". On the ASCII sample logs this is a no-op.
     """
-    with path.open() as f:
+    with path.open(encoding="utf-8", errors="replace") as f:
         for line_no, raw in enumerate(f, 1):
             line = raw.rstrip("\n")
             if not line.strip():
