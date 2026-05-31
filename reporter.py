@@ -27,12 +27,13 @@ All functions are pure and deterministic — no clock, no network, no randomness
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
 
-from correlator import Correlation, Step
+from correlator import Correlation, SEVERITY_ORDER, Step
 from detector import select
 from parser import Event
 
@@ -235,3 +236,94 @@ def render_report(
         lines.append("")
 
     return "\n".join(lines)
+
+
+# --- JSON output (additive — same data model, machine-readable) ------------
+def _matched_rules(c: Correlation) -> list[dict]:
+    """Distinct ``{name, severity, description}`` rules behind an incident, in
+    finding order (mirrors the text report's one-rule-per-line 'What')."""
+    seen: set[str] = set()
+    out: list[dict] = []
+    for f in c.findings:
+        if f.rule not in seen:
+            seen.add(f.rule)
+            out.append({"name": f.rule, "severity": f.severity, "description": f.description})
+    return out
+
+
+def render_json(
+    correlations: list[Correlation],
+    dismissals: list[ResolvedDismissal],
+    sources: list[str],
+    parsed: int,
+    skipped: int,
+) -> str:
+    """Serialize the SAME data model as the text report to JSON, for CI/SIEM.
+
+    Pure presentation, additive: no new detection or correlation. Verdict, story
+    and per-event summaries reuse the exact text-report helpers (``_verdict`` /
+    ``_phase_chain`` / ``_event_summary``); datetimes are ISO-8601 strings.
+    ``max_severity`` is the highest incident severity (by ``SEVERITY_ORDER``), or
+    ``null`` when there are no incidents.
+    """
+    max_severity = (
+        max((c.severity for c in correlations), key=lambda s: SEVERITY_ORDER[s])
+        if correlations
+        else None
+    )
+    payload = {
+        "tool": "varda",
+        "summary": {
+            "sources": list(sources),
+            "events_parsed": parsed,
+            "lines_skipped": skipped,
+            "incidents": len(correlations),
+            "max_severity": max_severity,
+        },
+        "incidents": [
+            {
+                "actor": c.actor,
+                "severity": c.severity,
+                "verdict": _verdict(c),
+                "confirmed_breach": c.confirmed_breach,
+                "cross_source": c.cross_source,
+                "sources": list(c.sources),
+                "start": c.start.isoformat(),
+                "end": c.end.isoformat(),
+                "story": _phase_chain(c.timeline),
+                "matched_rules": _matched_rules(c),
+                "timeline": [
+                    {
+                        "timestamp": s.event.timestamp.isoformat(),
+                        "source": s.event.source_file,
+                        "line": s.event.line_no,
+                        "kind": s.event.kind,
+                        "summary": _event_summary(s.event),
+                        "phase": s.phase,
+                        "rules": list(s.rules),
+                    }
+                    for s in c.timeline
+                ],
+            }
+            for c in correlations
+        ],
+        "dismissals": [
+            {
+                "label": d.label,
+                "looks_like": d.looks_like,
+                "reason": d.reason,
+                "evidence": [
+                    {
+                        "timestamp": e.timestamp.isoformat(),
+                        "source": e.source_file,
+                        "line": e.line_no,
+                        "kind": e.kind,
+                        "summary": _event_summary(e),
+                    }
+                    for e in d.events
+                ],
+            }
+            for d in dismissals
+        ],
+    }
+    return json.dumps(payload, indent=2)
