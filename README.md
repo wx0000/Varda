@@ -54,7 +54,7 @@ case looks like judgment instead of a miss.
 ```bash
 git clone <repo-url>
 cd varda
-python -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
@@ -70,8 +70,32 @@ Use a custom rule set:
 python analyze.py sample-logs/webserver.log sample-logs/auth.log --config rules.yaml
 ```
 
+Emit machine-readable JSON instead of the text report — the same findings, correlations,
+and dismissals as structured records, for CI/SIEM consumers:
+
+```bash
+python analyze.py sample-logs/webserver.log sample-logs/auth.log --format json
+```
+
 The tool is **non-interactive and argument-driven** by design — it composes cleanly into
 a pipeline or a scheduled job, and produces deterministic output for the same input.
+
+### Exit codes
+
+The run returns a meaningful exit code, so a pipeline can gate on the result:
+
+| Code | Meaning |
+|---|---|
+| `0` | clean — no incidents |
+| `1` | incidents found |
+| `2` | input / config error (e.g. missing file, unreadable YAML) — printed as `error: …` on stderr, never a traceback |
+
+Gate on any finding via the exit code, or read `summary.max_severity` from the JSON to
+gate on high-severity specifically:
+
+```bash
+python analyze.py web.log auth.log --format json | jq -e '.summary.max_severity != "high"'
+```
 
 ---
 
@@ -240,6 +264,33 @@ The thinking, not just the usage.
 
 ---
 
+## Known limitations
+
+Stating these is a maturity signal, not an admission of failure — it embodies the
+"don't trust a single signal / know your blind spots" posture the tool is built on.
+
+- **No standalone SSH detection.** SSH brute force and user-enumeration surface only
+  when the *same actor* also trips a web-side rule (correlation enrichment). An
+  SSH-only attack with no web footprint is not flagged today. This is a deliberate
+  scoping choice — single failed logins are noise; correlation is the signal — but a
+  pure-SSH actor is a real blind spot. (Closing it is two threshold rules in
+  `rules.yaml`, expressible without engine changes.)
+- **Timestamp assumptions.** `auth.log` (syslog) carries no year or timezone; the
+  parser assumes **2025 + UTC** so both formats compare directly. Multi-year logs or
+  non-UTC offsets need explicit handling.
+- **"Skipped" conflates malformed and unmodeled.** A well-formed but unrecognised
+  syslog message is counted as skipped, the same as corrupt input.
+- **Dismissal grounding is shallow.** A dismissal proves the benign line *exists for
+  that actor*, not that it is benign *for the stated reason*. The consistency guard
+  catches actor-level collisions (flagged ⇒ never dismissed), not rule-level
+  contradictions.
+- **Streaming is not end-to-end.** Reading is lazy (line-at-a-time), but the pipeline
+  then materialises all events in memory before detection; the time-based rules group
+  per actor in memory. True streaming with time-windowed buffers is the documented
+  next step.
+
+---
+
 ## Example output
 
 > Verbatim output of `python analyze.py sample-logs/webserver.log sample-logs/auth.log`.
@@ -367,11 +418,6 @@ the scaling model rather than to inflate the scope.
   (build → run the analyzer on a log artifact → publish the report → fail the stage on a
   high-severity finding); it is described here rather than committed, since production
   wiring is out of scope.
-- **JSON output for pipeline consumers.** A `--format json` flag would emit the same
-  findings, correlations, and dismissals as structured records, so downstream tooling
-  (SIEM ingest, alerting, dashboards) can consume the analysis without scraping the text
-  report. The text renderer and a JSON renderer would share the one
-  `Correlation` / `ResolvedDismissal` data model — only the final serialization differs.
 - **Notification hooks.** A thin notifier interface (`notify(event, report)` with pluggable
   backends) would let a run emit start/finish events without coupling the detection core to
   any transport. Left as an interface boundary, not implemented.
