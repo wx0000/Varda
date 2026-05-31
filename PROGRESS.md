@@ -1,6 +1,6 @@
 # PROGRESS.md — build checklist & schedule
 
-> Cross off as you go. Deadline: **Sunday 17:00**. Saturday evening is the safety buffer so Sunday is polish, not firefighting.
+> Cross off as you go.
 
 ---
 
@@ -18,7 +18,7 @@
 
 ## Phases (tie each to the Golden Dataset in CLAUDE.md)
 
-### P0 — Setup & skeleton  *(tonight)*
+### P0 — Setup & skeleton
 - [x] Repo created, opened in VS Code, two Claude Code terminals running, `claude` tested on the repo
 - [x] `CLAUDE.md` + `PROGRESS.md` at repo root
 - [x] Project structure scaffolded (layout justified briefly)
@@ -78,7 +78,6 @@
 - [ ] `/export` all Claude Code sessions → `docs/ai-history/` + a tiny index (planning / build)
 - [x] Repo public since the first push at P0 (not a P7 step — just confirm it is still public before sending the link)
 - [ ] Final read-through of README
-- [ ] Email sent to recruiter with the repo link
 - [ ] **Clean-machine install check.** On a second machine (or a fresh clone
       in a clean virtualenv), follow the README install section verbatim —
       nothing from memory, nothing already on PATH. Definition of done:
@@ -89,34 +88,3 @@
       If any step needs an undocumented fix, the README is wrong, not the
       machine — fix the README, not your shell. (Independent reproduction is
       the validation discipline: don't trust that it "works on my box.")
-
----
-
-## Block schedule (time-boxed — adjust to reality, no pressure)
-
-**Tonight (Sat ~01:50 → ~02:45):** P0 setup + skeleton via Claude Code, commit. Then sleep.
-
-**Saturday (from ~09:00):**
-- 09:00–11:00 — P1 parsers + tests
-- 11:00–13:00 — P2 detection rules + YAML + F1/F4 traps + tests
-- *(break for the dinner — ~2–3.5h)*
-- 16:30–18:30 — P3 correlation + attack story
-- 18:30–20:30 — P4 report/output + "why not flagged"
-- 20:30–22:30 — buffer: catch up / polish / start README
-- *(optional late)* — begin P5 if energy holds
-
-**Sunday (10:00 → 17:00):**
-- 10:00–12:00 — P5 README + ARCHITECTURE + scaling
-- *(lunch)*
-- 14:00–15:30 — P7 final: full test pass, hygiene, export transcripts + index
-- 15:30–16:30 — make repo public, final read, send email
-- **16:30–17:00 — hard-stop buffer.** Nothing new after 16:30.
-
----
-
-## Tonight's exact next steps
-
-1. Paste `project-instructions.md` into this Claude.ai project's settings.
-2. Create a fresh repo, open in VS Code, drop `CLAUDE.md` + `PROGRESS.md` at root.
-3. Start Claude Code in the repo terminal. Paste the **scaffold prompt** (in chat) to build P0.
-4. Review its plan → YES → let it scaffold → commit → sleep.
