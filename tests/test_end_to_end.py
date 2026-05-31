@@ -16,6 +16,8 @@ prints); exact set membership on the header token removes that hazard.
 """
 from __future__ import annotations
 
+import json
+
 import pytest
 
 import analyze
@@ -49,7 +51,7 @@ def _actor_of(header_line: str) -> str:
 
 def _regions(capsys) -> tuple[str, set[str], set[str]]:
     rc = analyze.main(SAMPLE)
-    assert rc == 0, "CLI must exit 0 on valid input"
+    assert rc == 1, "CLI must exit 1 when incidents are found (0 clean / 1 incidents / 2 error)"
     report = capsys.readouterr().out
 
     incidents_text, sep, reviewed_text = report.partition(REVIEWED_HEADER)
@@ -82,3 +84,18 @@ def test_benign_case_is_not_alarmed(case_id, source, capsys):
 def test_malformed_line_is_counted_not_fatal(capsys):
     report, _, _ = _regions(capsys)
     assert "skipped" in report.lower(), "malformed line must be counted, not silent"
+
+
+def test_json_output_carries_the_same_findings(capsys):
+    """The --format json path serializes the same data model: every true positive
+    is an incident, the dismissals survive, and the summary agrees with the text."""
+    rc = analyze.main(SAMPLE + ["--format", "json"])
+    assert rc == 1, "incidents present → exit 1 regardless of output format"
+
+    payload = json.loads(capsys.readouterr().out)  # asserts the output is valid JSON
+    incident_actors = {i["actor"] for i in payload["incidents"]}
+    for case_id, source in MUST_DETECT:
+        assert source in incident_actors, f"{case_id}: {source} missing from JSON incidents"
+
+    assert payload["summary"]["max_severity"] == "high"
+    assert len(payload["dismissals"]) == 3
