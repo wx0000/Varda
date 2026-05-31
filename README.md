@@ -55,6 +55,7 @@ case looks like judgment instead of a miss.
 git clone <repo-url>
 cd varda
 python3 -m venv .venv && source .venv/bin/activate
+# Windows (PowerShell/cmd): python -m venv .venv && .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
