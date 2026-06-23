@@ -24,8 +24,8 @@ bundled `sample-logs/`, Varda surfaces:
 
 | Source | Incident | Severity | Why |
 |---|---|---|---|
-| `10.0.0.50` | Brute force on `/login` (repeated `401` → `200`) **correlated** with SSH `Failed password` → `Accepted` for `admin` | **High** | Successful breach confirmed by two independent sources |
-| `203.0.113.5` | Path traversal `GET /admin/../../../etc/passwd`, preceded by `/admin` probing, **correlated** with SSH user enumeration | **High** | Web-side intrusion attempt plus credential discovery |
+| `10.0.0.50` | Brute force on `/login` (repeated `401` → `200`) **correlated** with SSH `Failed password` → `Accepted` for `admin` | **High** | Successful breach confirmed by two independent [...]
+| `203.0.113.5` | Path traversal `GET /admin/../../../etc/passwd`, preceded by `/admin` probing, **correlated** with SSH user enumeration | **High** | Web-side intrusion attempt plus credential di[...]
 | `10.0.0.88` | SQL injection — `UNION SELECT` and `DROP TABLE` payloads in `/search?q=` | **High** | Two distinct injection attempts |
 | `172.16.0.20` | Recon scan — burst of `/admin`, `/phpmyadmin`, `/wp-admin`, `/.env`, `/config.php` within ~1s | **Medium** | Automated path enumeration |
 | `johndoe` | Sensitive-file access — `sudo` read of `/etc/shadow` | **High** | Password-hash file read by a named user — legitimate admin or insider; flagged for review |
@@ -260,8 +260,7 @@ The thinking, not just the usage.
 - **Deliberately *not* built: streaming, worker threads, load balancing.** The current
   dataset is bounded and small. Asynchronous threading or a load balancer here would be
   solving a problem that does not exist — and sizing a solution to its problem is itself a
-  design decision. The scaling path is documented below as the honest next phase, not
-  prematurely engineered into a recruitment-scope tool.
+  design decision. The scaling path is documented below as the honest next phase.
 
 ---
 
@@ -332,7 +331,7 @@ Incidents: 5 (severity-sorted)
     10:00:11  auth.log:8        recon     Failed password for invalid user ubuntu
     10:00:11  webserver.log:11  recon     GET /admin/config → 403  [repeated_forbidden_access]
     10:00:12  webserver.log:12  attempt   GET /admin/../../../etc/passwd → 400  [path_traversal]
-  Why:   Multiple 403 Forbidden responses from one IP in a short window — access probing. Directory-traversal sequence or /etc/passwd reference in the request URI. Corroborated across sources as reconnaissance; no successful login — attempted, not breached.
+  Why:   Multiple 403 Forbidden responses from one IP in a short window — access probing. Directory-traversal sequence or /etc/passwd reference in the request URI. Corroborated across sources a[...]
 
 [HIGH] 10.0.0.88 — single-source
   What:  sqli_in_uri — SQL-injection keyword sequence in the request URI (UNION SELECT / DROP TABLE).
